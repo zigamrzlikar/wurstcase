@@ -148,7 +148,7 @@ An agent writes a plan before it builds. Small ones go on, medium and large ones
 </picture>
 
 - **Nothing is merged for you**, and scheduled jobs are off until you turn them on.
-- **Your folders are not touched.** Fixes are made in a clone, and the project's own checks have to pass.
+- **Your folders are not touched.** Fixes are made in a clone, and one that breaks the project's own checks does not become a pull request.
 - **The factory never sees your agent's sign-in.** It starts the official program as you installed it.
 - **An agent with an API key does not start** until you allow it, so there is no surprise bill.
 - **Jobs count towards your plan's limits**, like your own work. Plans are meant for ordinary, individual use, so read the terms before you leave many jobs running: [Claude Code](https://code.claude.com/docs/en/legal-and-compliance), [Codex](https://learn.chatgpt.com/docs/auth). Those rules can change.
