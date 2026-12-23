@@ -51,7 +51,7 @@ You need [Node.js](https://nodejs.org) 23.6 or newer, Git, and one of these two 
 | [Claude Code](https://code.claude.com/docs) | Your Claude plan | The Claude app or a terminal |
 | [Codex](https://developers.openai.com/codex/cli) | Your ChatGPT plan | The ChatGPT app or a terminal |
 
-It works on macOS and Linux. On Windows it might work through WSL, but I haven't tried it.
+It works on macOS and Linux. Windows hasn't been tested, and that includes WSL.
 
 > [!TIP]
 > Start with one project. The first run reads all of it and you'll want to see how much of your plan that eats before you add the rest.
