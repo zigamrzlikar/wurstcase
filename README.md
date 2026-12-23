@@ -11,59 +11,63 @@
 </p>
 
 <p align="center">
-  <a href="#try-it-in-a-minute">Try it</a> · <a href="#how-it-goes">How it goes</a> · <a href="#what-it-does">What it does</a> · <a href="#what-stays-with-you">Safety</a> · <a href="docs/guide.md">Guide</a>
+  <a href="#try-it-first">Try it</a> · <a href="#how-it-works">How it works</a> · <a href="#what-you-get">What you get</a> · <a href="#what-it-wont-do-behind-your-back">Safety</a> · <a href="docs/guide.md">Guide</a>
 </p>
 
-Wurstcase is a sausage factory for software. Put a project in, and it reads the code, sends made-up people through the product in a real browser, studies the competition and judges the design. What it finds becomes one ranked backlog. You choose what is worth doing, an agent builds it, and you get a draft pull request.
+You can't properly test your own product. You built it, so you know where to click.
 
-It works with **Claude Code** or **Codex** on your own subscription. There is no account to make and no API key to pay for.
+I have many projects and wanted one place that tells me what's wrong with them, so I built a sausage factory. You put a project in. It reads the code, sends made-up people through your product in a real browser, looks at your competitors and has opinions about your design. Everything it finds ends up in one ranked list.
 
-## Try it in a minute
+You pick what's worth fixing, an agent fixes it and you get a draft pull request.
 
-Look around first, with three made-up projects. No agent is needed and nothing runs:
+It runs on your computer with **Claude Code** or **Codex**, on the subscription you already pay for. You don't need an account or an API key.
+
+## Try it first
+
+The demo has three made-up projects and never starts an agent, so you can click around without using any of your plan:
 
 ```bash
 git clone https://github.com/zigamrzlikar/wurstcase.git && cd wurstcase
 npm install && npm run demo
 ```
 
-Then open http://localhost:4401. When you want it for your own projects:
+It opens on http://localhost:4401. If you like it, start the real thing:
 
 ```bash
 npm start
 ```
 
-Open http://localhost:4400. The first page is an empty workflow, and each node you set up offers the next ones: who does the work, where your projects are, and which of them go in.
+That one is on http://localhost:4400. The setup is a workflow too: pick who does the work, show it where your projects are and choose which ones go in.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/setup-dark.webp">
   <img alt="The first page: Claude Code is chosen, a projects folder is connected, and three projects are offered" src="assets/readme/setup-light.webp">
 </picture>
 
-**You need** [Node.js](https://nodejs.org) 23.6 or newer, Git, and one of these agents, installed and signed in:
+You need [Node.js](https://nodejs.org) 23.6 or newer, Git, and one of these two installed and signed in:
 
 | Agent | Sign in with | Open a finished job in |
 | --- | --- | --- |
 | [Claude Code](https://code.claude.com/docs) | Your Claude plan | The Claude app or a terminal |
 | [Codex](https://developers.openai.com/codex/cli) | Your ChatGPT plan | The ChatGPT app or a terminal |
 
-It runs on macOS and Linux. On Windows use WSL, which has not been tried yet.
+It works on macOS and Linux. On Windows it might work through WSL, but I haven't tried it.
 
 > [!TIP]
-> A first run reads the whole project and does a good deal of work. Start with one project to see how much of your plan it uses.
+> Start with one project. The first run reads all of it and you'll want to see how much of your plan that eats before you add the rest.
 
 <p align="center"><img alt="" src="assets/readme/links-light.webp" width="260"></p>
 
-## How it goes
+## How it works
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/flow-dark.webp">
   <img alt="Your projects and requests go into Discover, which reads the code, sends personas, studies rivals and judges the design. Then Build: you choose, an agent plans, you approve, the agent builds, a persona retries, and you merge." src="assets/readme/flow-light.webp">
 </picture>
 
-The steps with a solid background are yours. The rest can run while you do something better.
+The boxes with a solid background are yours. The rest runs while you do something else.
 
-### The life of one finding
+Here is what happens to one bug. Nina is made up, the basket is made up, but this is the path a real one takes:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/finding-dark.webp">
@@ -72,38 +76,38 @@ The steps with a solid background are yours. The rest can run while you do somet
 
 <p align="center"><img alt="" src="assets/readme/links-light.webp" width="260"></p>
 
-## What it does
+## What you get
 
-### Sends people who are not you
+### People who have never seen your app
 
-Personas open your product in a browser, on a desktop or a phone, and try to reach a goal. You see every step, what they thought, and where they gave up.
+Each persona gets a goal and a browser, on desktop or on a phone. They try to get there and sometimes they give up. You see every step, what they were thinking and where you lost them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/persona-dark.webp">
   <img alt="A visit by Nina, who wanted to order bread and gave up, with a picture of every step" src="assets/readme/persona-light.webp">
 </picture>
 
-### Draws the work, so you can change it
+### A workflow you can take apart
 
-Every project is a workflow. Add steps, repeat them, let a decision split the way, or begin with a preset from "Quick look" to "Everything".
+Every project gets its own. Add steps, repeat them, let a decision send the work one way or the other. If you don't want to build one, there are presets from "Quick look" to "Everything".
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/building-dark.webp">
   <img alt="The build half of a workflow: findings are picked and approved, one agent is at work, one waits and one has opened a draft pull request" src="assets/readme/building-light.webp">
 </picture>
 
-### Puts everything in one order
+### One list instead of five
 
-Findings, GitHub issues, Linear and other requests share one backlog. Each has a score for impact, evidence and effort, and a click says why.
+Findings, GitHub issues, Linear and your own requests go in the same backlog. Each one is scored on impact, evidence and effort. If you think the score is wrong, click it and it shows you how it got there.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/backlog-dark.webp">
   <img alt="A ranked backlog of findings and requests from three projects" src="assets/readme/backlog-light.webp">
 </picture>
 
-### Waits for you where it matters
+### A plan before any code
 
-An agent writes a plan before it builds. Small ones go on, medium and large ones wait for your yes. The Build page shows what needs you first.
+The agent writes a plan first. Small ones go straight to building, medium and large ones wait until you say yes. Whatever needs you is at the top of the Build page.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/build-dark.webp">
@@ -111,25 +115,25 @@ An agent writes a plan before it builds. Small ones go on, medium and large ones
 </picture>
 
 <details>
-<summary><b>More pictures:</b> all projects, rivals, and a product that is just beginning</summary>
+<summary>More pictures: all projects, competitors and a product that barely exists yet</summary>
 
 <br>
 
-**All projects at a glance**
+All your projects on one page:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/projects-dark.webp">
   <img alt="Three projects with what works, what personas said, findings and what is being built" src="assets/readme/projects-light.webp">
 </picture>
 
-**Where you stand against rivals**
+What your competitors have and you don't:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/rivals-dark.webp">
   <img alt="A comparison with three rivals: what customers expect and who has it" src="assets/readme/rivals-light.webp">
 </picture>
 
-**An early product gets its missing core first**
+If a product is still very early, there's no point in polishing it. The factory tells you which core features are missing and what to build first:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/core-dark.webp">
@@ -140,34 +144,37 @@ An agent writes a plan before it builds. Small ones go on, medium and large ones
 
 <p align="center"><img alt="" src="assets/readme/links-light.webp" width="260"></p>
 
-## What stays with you
+## What it won't do behind your back
+
+I wouldn't let agents loose on my production code, so the factory doesn't either. It never merges anything. You do.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/privacy-dark.webp">
   <img alt="On your computer stay your code, findings and plans, persona visits, sign-ins, fixes and the page itself. What the agent reads goes to its provider, research goes to the web, and draft pull requests and issues go where you send them." src="assets/readme/privacy-light.webp">
 </picture>
 
-- **Nothing is merged for you**, and scheduled jobs are off until you turn them on.
-- **Your folders are not touched.** Fixes are made in a clone, and one that breaks the project's own checks does not become a pull request.
-- **The factory never sees your agent's sign-in.** It starts the official program as you installed it.
-- **An agent with an API key does not start** until you allow it, so there is no surprise bill.
-- **Jobs count towards your plan's limits**, like your own work. Plans are meant for ordinary, individual use, so read the terms before you leave many jobs running: [Claude Code](https://code.claude.com/docs/en/legal-and-compliance), [Codex](https://learn.chatgpt.com/docs/auth). Those rules can change.
+- It doesn't touch your folders. Fixes are made in a clone, and one that breaks the project's own checks does not become a pull request.
+- It never sees your agent's sign-in. It starts the official program you already have installed.
+- If your agent is set up with an API key, it won't start until you allow it. Nobody likes a surprise bill.
+- Scheduled jobs are off until you turn them on.
 
-Read [Safety](docs/safety.md) for what each agent and persona may do.
+Jobs count towards your plan's limits, same as your own work. Plans are meant for ordinary, individual use and the rules can change, so read them before you leave a lot of jobs running: [Claude Code](https://code.claude.com/docs/en/legal-and-compliance), [Codex](https://learn.chatgpt.com/docs/auth).
 
-## Read more
-
-| | |
-| --- | --- |
-| [Guide](docs/guide.md) | Every step, workflows, presets, evidence, plans and personas |
-| [Connections and data](docs/setup.md) | GitHub, Linear and Jira, subscriptions, and where things are kept |
-| [Add-ons](docs/add-ons.md) | Let personas sign in to your product, or bring in requests from your own tool |
-| [Custom workflows](docs/custom-workflows.md) | Why the workflow editor works the way it does |
-| [Contributing](CONTRIBUTING.md) | Set it up, run the tests, and find your way in the code |
+What each agent and persona is allowed to do is in [Safety](docs/safety.md).
 
 ## How finished is it?
 
-This is version 0.1. It was made on macOS, and the tests run on macOS and Linux. Plans before code are the newest part and have had little real use, so read what an agent built before you merge it. [Tell us](https://github.com/zigamrzlikar/wurstcase/issues) what breaks.
+Not very. This is version 0.1 and I'd rather ship it now than keep polishing it.
+
+I made it on a Mac, and the tests run on macOS and Linux. Plans before code are the newest part and haven't had much real use, so read what the agent built before you merge it. When something breaks, [open an issue](https://github.com/zigamrzlikar/wurstcase/issues).
+
+## The rest of the docs
+
+- [Guide](docs/guide.md): every step, workflows, presets, plans and personas
+- [Connections and data](docs/setup.md): GitHub, Linear, Jira, subscriptions and where your data is
+- [Add-ons](docs/add-ons.md): let personas sign in to your product, or bring in requests from your own tool
+- [Custom workflows](docs/custom-workflows.md): why the workflow editor works the way it does
+- [Contributing](CONTRIBUTING.md): how to run it, test it and find your way around the code
 
 ## Licence
 
