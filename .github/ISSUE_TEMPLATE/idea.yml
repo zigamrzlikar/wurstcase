@@ -1,0 +1,14 @@
+name: Something is missing
+description: An idea or a wish
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to get done?
+      description: The situation you were in. How to solve it can come later.
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: Do you have an idea how it could work?

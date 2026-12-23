@@ -1,0 +1,57 @@
+{
+  "name": "wurstcase",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A local factory for your software projects: it reads, documents and plans them, sends personas through them and opens draft pull requests, with the coding agent you already have.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zigamrzlikar/wurstcase.git"
+  },
+  "bin": {
+    "wurstcase": "lib/index.js"
+  },
+  "files": [
+    "lib",
+    "dist",
+    "docs",
+    "scripts/autostart.sh"
+  ],
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "prestart": "vite build --logLevel error",
+    "start": "node server/index.ts",
+    "predemo": "vite build --logLevel error",
+    "demo": "node scripts/demo.ts",
+    "pictures": "node scripts/pictures.ts",
+    "dev": "vite",
+    "build": "vite build",
+    "build:package": "vite build && rm -rf lib && tsc -p tsconfig.build.json && chmod +x lib/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test 'test/*.test.ts'",
+    "autostart": "./scripts/autostart.sh"
+  },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@xyflow/react": "^13.1.0",
+    "playwright-core": "^1.64.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

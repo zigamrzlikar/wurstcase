@@ -1,0 +1,22 @@
+name: Something is broken
+description: It did not do what it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you saw, and what you expected. Pictures help. Leave out private code, names and keys.
+    validations: { required: true }
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Which agent?
+      options: [Claude Code, Codex, None or does not matter]
+    validations: { required: true }
+  - type: input
+    id: system
+    attributes:
+      label: System and Node version
+      placeholder: macOS 27, Node 24.4
+    validations: { required: true }
