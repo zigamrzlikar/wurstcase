@@ -19,6 +19,7 @@
     "scripts/autostart.sh",
     "scripts/autostart.mjs",
     "scripts/WindowsSandbox.cs",
+    "scripts/windows-paths.cjs",
     "scripts/windows-sandbox.mjs"
   ],
   "engines": {

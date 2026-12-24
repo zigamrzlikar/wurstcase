@@ -44,7 +44,13 @@ if (process.platform === 'win32') test('isolated npm runs checks and propagates 
   const cwd = join(tmp, 'data/work/11/check project')
   mkdirSync(cwd, { recursive: true })
   writeFileSync(join(cwd, 'package.json'), JSON.stringify({ scripts: { test: 'node check.cjs' } }))
-  writeFileSync(join(cwd, 'check.cjs'), "console.log('ran the project check'); process.exitCode = 7")
+  writeFileSync(join(cwd, 'check.cjs'), `
+    const fs = require('node:fs')
+    const file = fs.realpathSync.native(__filename)
+    if (!fs.statSync(file).isFile()) throw new Error('Cannot resolve a local module')
+    console.log('ran the project check')
+    process.exitCode = 7
+  `)
   await assert.rejects(promisify(execFile)(...offline('npm run test'), { cwd, env: isolatedEnv() }), (e: any) => {
     assert.match(e.stdout, /ran the project check/)
     assert.equal(e.code, 7)

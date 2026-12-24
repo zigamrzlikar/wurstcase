@@ -58,6 +58,7 @@ async function outside() {
   for (const part of ['node.exe', 'npm.cmd', 'npx.cmd', 'node_modules/npm']) {
     await cp(join(node, part), join(runtime, part), { recursive: true })
   }
+  await cp(join(import.meta.dirname, 'windows-paths.cjs'), join(runtime, 'paths.cjs'))
   const serving = mode === 'serve'
   if (serving) await cp(import.meta.filename, join(runtime, 'relay.mjs'))
   const powershell = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')

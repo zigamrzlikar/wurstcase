@@ -40,11 +40,12 @@ const runCheck = (command: string, cwd: string, signal: AbortSignal) => new Prom
     cwd, signal, windowsHide: true, timeout: 300_000, maxBuffer: 2e7,
     env: { ...isolatedEnv(), CI: '1', NO_COLOR: '1', NEXT_TELEMETRY_DISABLED: '1' },
   }, (e, out, err) => {
-    // A broken sandbox would also fail on the base branch. Never count that
-    // as a pre-existing project failure and publish an unchecked change.
-    if (e && (e.killed || typeof e.code !== 'number' || (process.platform === 'win32' && e.code === 125))) {
-      reject(new Error(`Could not run ${command}: ${err.trim() || e.message}`))
-    } else resolve({ ok: !e, output: `${out}\n${err}`.trim().slice(-200_000) })
+    // A sandbox that did not start also fails on the base branch. Never count that
+    // as a problem the project already had, and publish an unchecked change.
+    // A check that ran too long did run, so it stays a failed check.
+    const broken = e && (signal.aborted || (e as NodeJS.ErrnoException).syscall?.startsWith('spawn') || (process.platform === 'win32' && e.code === 125))
+    if (broken) reject(new Error(`Could not run ${command}: ${err.trim() || e.message}`))
+    else resolve({ ok: !e, output: `${out}\n${err}${e?.killed ? '\nStopped: it took too long or printed too much.' : ''}`.trim().slice(-200_000) })
   })
   child.stdin?.end()
 })

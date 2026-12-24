@@ -85,7 +85,7 @@ public static class WindowsSandbox {
 
         var runtime = Environment.GetEnvironmentVariable("WC_RUNTIME");
         Environment.SetEnvironmentVariable("PATH", runtime + ";" + Environment.SystemDirectory);
-        Environment.SetEnvironmentVariable("NODE_OPTIONS", "--preserve-symlinks --preserve-symlinks-main");
+        Environment.SetEnvironmentVariable("NODE_OPTIONS", "--preserve-symlinks --preserve-symlinks-main --require=\"" + Path.Combine(runtime, "paths.cjs").Replace('\\', '/') + "\"");
         Environment.SetEnvironmentVariable("npm_config_offline", "true");
         var caps = new Capabilities { sid = sid };
         var capabilities = Marshal.AllocHGlobal(Marshal.SizeOf(caps));
