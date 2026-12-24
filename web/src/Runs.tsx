@@ -5,6 +5,7 @@ import type { Step } from '../../server/types.ts'
 import { OWN } from '../../server/workflow.ts'
 import { ago, nameOf, placeOf, span, STATUS, took, usd, useLive, useOnline, type Doings, type Listed, type Overview, type Run, type State } from './api.ts'
 import { Logo } from './brand.tsx'
+import { needsYou } from './Direction.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { asksOf } from './steps.ts'
 
@@ -112,7 +113,7 @@ const Clock = () => <time>{new Date(useNow(1000)).toLocaleTimeString([], { hour1
 export function StatusBar({ s, brief }: { s: State; /** The page already shows these figures. */ brief?: boolean }) {
   const online = useOnline(), { data } = useLive<Doings>('/activity'), since = Date.now() - 24 * HOUR, day = data?.runs.filter(r => r.createdAt > since) ?? []
   const running = s.active.filter(r => r.status === 'running'), queued = s.active.length - running.length, bad = day.filter(r => r.status === 'failed').length, { settings } = s, crews = [crewFor(settings, false), crewFor(settings, true)]
-  const you = s.projects.reduce((n, p) => n + p.votes.filter(v => v.status !== 'making').length + asksOf(p).length + p.build.plan, 0)
+  const you = s.projects.reduce((n, p) => n + p.votes.filter(v => v.status !== 'making').length + asksOf(p).length + p.build.plan + Number(needsYou(p.course)), 0)
   const pct = (v: number | null) => v === null ? '–' : `${Math.round(v * 100)}%`
   return <footer className="status" aria-label="Factory status">
     <span className={online ? 'ok' : 'bad'}><i className={`dot ${online ? 'done' : 'failed'}`} aria-hidden />{online ? 'Online' : 'Offline'}</span>

@@ -1,7 +1,7 @@
 /** What happens to findings after they were reported: which ones to work on, and telling somebody about it. */
 import { ballots, findings, flows, projects, runs } from './db.ts'
 import { runAgent } from './agents/index.ts'
-import { isTaken, ranked } from './backlog.ts'
+import { isTaken, ranked, standing } from './backlog.ts'
 import { isProven } from './evidence.ts'
 import { chosen } from './fields.ts'
 import { getKey, syncStates } from './linear.ts'
@@ -15,11 +15,11 @@ import { before, groupOf, ITEMS } from './workflow.ts'
 const WEIGHT = { high: 3, medium: 2, low: 1 }, SIZE = { S: 1, M: 2, L: 3 }
 export const VISUAL = ['ui', 'ux']
 
-/** Findings nobody works on yet that fit the settings of a step, in the order of the backlog. */
+/** Findings nobody works on yet that fit the settings of a step, in the order of the backlog. What nobody has proven comes after everything in it. */
 export function eligible(projectId: string, kind: 'pick' | 'vote' | 'fix' | 'tryout' | 'expect' | 'critique', set?: Choices): Finding[] {
   const skips = projects.get(projectId)?.config.skips ?? [], get = <T extends string | string[]>(k: string) => chosen<T>(kind, set, k), from = get<string>('from'), state = get<string>('state').toLowerCase()
   const busy = new Set(runs.active().filter(r => ITEMS.has(r.kind)).map(r => r.params.findingId))
-  return ranked(findings.forProject(projectId).filter(f => {
+  const fit = ranked(findings.forProject(projectId).filter(f => {
     if (f.status === 'dismissed' || f.later || f.linearDone || f.kind === 'launch' || busy.has(f.id) || ['not_there', 'duplicate'].includes(f.proof?.verdict ?? '')) return false
     if (!isTaken(f, skips)) return false
     // So does one whose plan you have not read.
@@ -32,6 +32,7 @@ export function eligible(projectId: string, kind: 'pick' | 'vote' | 'fix' | 'try
     if (kind === 'vote' && (!votable(f, set) || ballots.forFinding(f.id))) return false
     return kind !== 'pick' || (get<string[]>('kinds').includes(f.kind) && WEIGHT[f.severity] >= WEIGHT[get<string>('least') as 'high'] && SIZE[f.effort] <= SIZE[get<string>('largest') as 'S'])
   }))
+  return [...fit.filter(f => standing(f) === 'ranked'), ...fit.filter(f => standing(f) !== 'ranked')]
 }
 
 /** What a vote step may ask about. */
@@ -126,7 +127,7 @@ export function fill(message: string, projectId: string, flow: Flow | null): str
 }
 export async function notify(c: Ctx): Promise<StageResult> {
   const to = setting<string>(c, 'to'), text = fill(setting<string>(c, 'message'), c.project.id, c.run.params.flow ? flows.get(c.run.params.flow) : null)
-  await send(to, c.project.name, text)
+  await send(to, c.project.name, text, linkTo(`p/${c.project.id}`))
   c.log('step', `Sent to ${placeName(to)}`)
   return { output: { to: placeName(to), text }, cost: 0 }
 }

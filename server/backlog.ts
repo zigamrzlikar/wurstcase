@@ -25,7 +25,9 @@ export function worth(f: Finding): Worth {
   const l = level(f), n = askers(f), known = !!f.proof?.harm
   // Harm counts up to 5, and how many people meet it up to 2.
   const weight = f.core && !known ? 6 : harmOf(f) + (f.proof?.reach ? reachOf(f) : 1)
-  const impact: Part = { points: Math.round(Math.min(7, weight) / 7 * 50), most: 50, says: f.core && !known ? 'The idea does not work without it' : known ? [HARMS[f.proof!.harm!], f.proof!.reach && REACHES[f.proof!.reach]].filter(Boolean).join(', ') : JUDGED[f.severity] }
+  // What serves the direction you chose moves up by as much as one step of harm.
+  const serves = f.course === 'serves'
+  const impact: Part = { points: Math.min(50, Math.round(Math.min(7, weight) / 7 * 50) + (serves ? 8 : 0)), most: 50, says: (f.core && !known ? 'The idea does not work without it' : known ? [HARMS[f.proof!.harm!], f.proof!.reach && REACHES[f.proof!.reach]].filter(Boolean).join(', ') : JUDGED[f.severity]) + (serves ? ', and it serves your direction' : '') }
   const asked = n >= 5 ? 24 : n >= 2 ? 18 : n ? 12 : 0, held = PROOF[l]
   const evidence: Part = { points: Math.min(30, Math.max(asked, held) + (asked && held >= 24 ? 6 : 0)), most: 30, says: [n && l === 'unchecked' ? '' : SAID[l], n && `${n} ${n === 1 ? 'person' : 'people'} asked for it`].filter(Boolean).join(', ') }
   const [points, says] = SIZES[f.effort], effort: Part = isSized(f) ? { points, most: 20, says } : { points: 10, most: 20, says: 'Size not known yet' }
@@ -44,6 +46,16 @@ export const isTaken = (f: Pick<Finding, 'origin' | 'also' | 'linearIdentifier'>
 
 /** Whether something still waits for its turn: open, true as far as anybody knows, and nobody has begun. */
 export const inBacklog = (f: Finding) => f.kind !== 'launch' && f.status !== 'dismissed' && !f.later && !f.linearDone && !['not_there', 'duplicate'].includes(f.proof?.verdict ?? '') && !f.fix?.prs.some(p => p.state !== 'closed') && f.fix?.cloud?.state !== 'working'
+
+/** Whether it has earned a place in the order. A finding has to be proven first. Your own yes, somebody who asked for it, or a core feature the idea needs count as well.
+ *  check: nobody has checked it yet. unproven: it was checked and stayed a matter of opinion or could not be settled. */
+export function standing(f: Finding): 'ranked' | 'check' | 'unproven' {
+  const l = level(f)
+  if (f.status === 'accepted' || f.linearIdentifier || f.origin || askers(f) || f.core || f.fix || !['unchecked', 'guess'].includes(l)) return 'ranked'
+  return l === 'unchecked' ? 'check' : 'unproven'
+}
+/** What has to be checked goes in rounds of this many, the most important first. */
+export const ROUND = 10
 
 /** Small words say little about what a title is about. "Not" is kept, because it turns the meaning around. */
 const SMALL = new Set('a an the to of in on at by for from with and or is are be been was were it its this that these those my your our their we you they i when while as so if then than into onto should would could please there do does did'.split(' '))

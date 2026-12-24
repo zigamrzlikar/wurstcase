@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { DATA_DIR } from './config.ts'
 import { ENOUGH_PEOPLE } from './evidence.ts'
-import type { Ballot, Finding, Fix, Flow, Pain, Project, Proof, ProjectConfig, Run, RunEvent, RunKind, RunStatus, Settings, Thread, Trigger, Usage, AgentId, Origin, Work, Also } from './types.ts'
+import type { Ballot, Direction, Finding, Fix, Flow, Pain, Project, Proof, ProjectConfig, Run, RunEvent, RunKind, RunStatus, Settings, Thread, Trigger, Usage, AgentId, Origin, Work, Also } from './types.ts'
 
 mkdirSync(DATA_DIR, { recursive: true })
 const db = new DatabaseSync(join(DATA_DIR, 'factory.db'))
@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS flows (id INTEGER PRIMARY KEY, project_id TEXT NOT NU
 CREATE INDEX IF NOT EXISTS flows_by_project ON flows(project_id, id);
 CREATE TABLE IF NOT EXISTS ballots (id INTEGER PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, finding_id INTEGER NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ballots_by_finding ON ballots(finding_id, id);
+CREATE TABLE IF NOT EXISTS directions (id INTEGER PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, status TEXT NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `)
 
@@ -32,8 +33,8 @@ db.exec('CREATE INDEX IF NOT EXISTS findings_merged ON findings(merged_into) WHE
 
 if (!db.prepare("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'threads'").get()) db.exec('ALTER TABLE runs ADD COLUMN threads TEXT')
 
-/** later: 1 is set aside, 2 was brought forward by you and stays. */
-for (const c of ['core', 'later']) if (!db.prepare("SELECT 1 FROM pragma_table_info('findings') WHERE name = ?").get(c)) db.exec(`ALTER TABLE findings ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`)
+/** later: 1 is set aside, 2 was brought forward by you and stays. course: 1 serves the direction you chose, -1 does not fit it. */
+for (const c of ['core', 'later', 'course']) if (!db.prepare("SELECT 1 FROM pragma_table_info('findings') WHERE name = ?").get(c)) db.exec(`ALTER TABLE findings ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`)
 
 /** Emits 'change' whenever stored state changes, so open pages can refresh. */
 export const bus = new EventEmitter()
@@ -45,10 +46,10 @@ const withDefaults = (c: Partial<ProjectConfig>): ProjectConfig => { const d = d
 const toRun = (r: any): Run => ({ id: r.id, projectId: r.project_id, kind: r.kind, status: r.status, trigger: r.trigger, params: JSON.parse(r.params), createdAt: r.created_at, startedAt: r.started_at, finishedAt: r.finished_at, error: r.error, cost: r.cost, output: r.output ? JSON.parse(r.output) : null, threads: r.threads ? JSON.parse(r.threads) : [] })
 const mergedInto = db.prepare('SELECT id, title, kind, source, origin, created_at FROM findings WHERE merged_into = ? ORDER BY id')
 const alsoOf = (id: number): Also[] => mergedInto.all(id).map((r: any) => ({ id: r.id, title: r.title, kind: r.kind, source: r.source, origin: r.origin ? JSON.parse(r.origin) : null, createdAt: r.created_at }))
-const toFinding = (r: any): Finding => ({ id: r.id, projectId: r.project_id, runId: r.run_id, source: r.source, kind: r.kind, title: r.title, detail: r.detail, evidence: r.evidence, suggestion: r.suggestion, severity: r.severity, effort: r.effort, status: r.status, createdAt: r.created_at, seen: r.seen, proof: r.proof ? JSON.parse(r.proof) : null, pain: r.pain ? pains.get(r.project_id, r.pain) : null, fix: r.fix ? JSON.parse(r.fix) : null, origin: r.origin ? JSON.parse(r.origin) : null, work: r.work ? JSON.parse(r.work) : null, core: !!r.core, later: r.later === 1 && r.status === 'new', into: r.merged_into ?? null, also: alsoOf(r.id), apart: r.apart ? JSON.parse(r.apart) : [], linearId: r.linear_id, linearIdentifier: r.linear_identifier, linearUrl: r.linear_url, linearState: r.linear_state, linearDone: !!r.linear_done })
+const toFinding = (r: any): Finding => ({ id: r.id, projectId: r.project_id, runId: r.run_id, source: r.source, kind: r.kind, title: r.title, detail: r.detail, evidence: r.evidence, suggestion: r.suggestion, severity: r.severity, effort: r.effort, status: r.status, createdAt: r.created_at, seen: r.seen, proof: r.proof ? JSON.parse(r.proof) : null, pain: r.pain ? pains.get(r.project_id, r.pain) : null, fix: r.fix ? JSON.parse(r.fix) : null, origin: r.origin ? JSON.parse(r.origin) : null, work: r.work ? JSON.parse(r.work) : null, core: !!r.core, later: (r.later === 1 || (r.course === -1 && !r.core)) && r.status === 'new', course: r.course === 1 ? 'serves' : r.course === -1 && !r.core ? 'off' : null, into: r.merged_into ?? null, also: alsoOf(r.id), apart: r.apart ? JSON.parse(r.apart) : [], linearId: r.linear_id, linearIdentifier: r.linear_identifier, linearUrl: r.linear_url, linearState: r.linear_state, linearDone: !!r.linear_done })
 
 export function defaultConfig(): ProjectConfig {
-  return { bundle: null, source: 'folder', url: '', devCommand: '', devRepo: '', idea: '', phase: 'auto', allowWrites: false, skips: [], linearTeamId: '', linearProjectId: '', autoPush: false, evidence: false, schedule: { refresh: 7, persona: 7, competitors: 30, complaints: 30 }, personas: [], workflow: null, places: null }
+  return { bundle: null, source: 'folder', url: '', devCommand: '', devRepo: '', idea: '', phase: 'auto', allowWrites: false, skips: [], linearTeamId: '', linearProjectId: '', autoPush: false, evidence: false, direction: null, directionLater: 0, schedule: { refresh: 7, persona: 7, competitors: 30, complaints: 30 }, personas: [], workflow: null, places: null }
 }
 
 export const projects = {
@@ -225,9 +226,21 @@ export const findings = {
     changed('finding')
     return n
   },
-  bringForward(id: number) { db.prepare('UPDATE findings SET later = 2 WHERE id = ?').run(id); changed('finding', id) },
+  bringForward(id: number) { db.prepare('UPDATE findings SET later = 2, course = MAX(course, 0) WHERE id = ?').run(id); changed('finding', id) },
   /** The core works, so everything that waited counts again. */
   bringAllBack(projectId: string) { if (db.prepare('UPDATE findings SET later = 0 WHERE project_id = ? AND later = 1').run(projectId).changes) changed('finding') },
+  /** Fits the open findings to the direction you chose. Only new ones are set aside: what you kept, what somebody asked for and the core stay. */
+  setCourse(projectId: string, serves: number[], off: number[]) {
+    findings.endCourse(projectId)
+    const up = db.prepare("UPDATE findings SET course = 1 WHERE id = ? AND project_id = ? AND status != 'dismissed'"), out = db.prepare("UPDATE findings SET course = -1 WHERE id = ? AND project_id = ? AND status = 'new' AND later = 0 AND course = 0 AND core = 0 AND origin IS NULL AND linear_id IS NULL")
+    const count = (ids: number[], s: typeof up) => ids.reduce((k, id) => k + Number(s.run(id, projectId).changes), 0), moved = { serves: count(serves, up), off: count(off, out) }
+    changed('finding')
+    return moved
+  },
+  /** A step towards the direction serves it. */
+  serve(id: number) { db.prepare('UPDATE findings SET course = 1 WHERE id = ?').run(id); changed('finding', id) },
+  /** Without a direction everything counts as it did before. */
+  endCourse(projectId: string) { if (db.prepare('UPDATE findings SET course = 0 WHERE project_id = ? AND course != 0').run(projectId).changes) changed('finding') },
   /** How many findings each run was the first to report. */
   perRun: () => Object.fromEntries(db.prepare('SELECT run_id, count(*) AS n FROM findings GROUP BY run_id').all().map(r => [r.run_id as number, r.n as number])) as Record<number, number>,
   setStatus(id: number, status: string) { db.prepare('UPDATE findings SET status = ? WHERE id = ?').run(status, id); changed('finding', id) },
@@ -250,6 +263,19 @@ export const ballots = {
     return ballots.get(Number(lastInsertRowid))!
   },
   save(b: Ballot) { db.prepare('UPDATE ballots SET status = ?, data = ? WHERE id = ?').run(b.status, JSON.stringify(b), b.id); changed('ballot', b.id) },
+}
+
+const toDirection = (r: any): Direction => ({ ...JSON.parse(r.data), id: r.id, projectId: r.project_id, status: r.status })
+export const directions = {
+  get: (id: number) => { const r = db.prepare('SELECT * FROM directions WHERE id = ?').get(id); return r ? toDirection(r) : null },
+  all: () => db.prepare('SELECT * FROM directions ORDER BY id DESC').all().map(toDirection),
+  latest: (projectId: string) => { const r = db.prepare('SELECT * FROM directions WHERE project_id = ? ORDER BY id DESC LIMIT 1').get(projectId); return r ? toDirection(r) : null },
+  insert(d: Omit<Direction, 'id'>) {
+    const { lastInsertRowid } = db.prepare('INSERT INTO directions (project_id, status, data) VALUES (?,?,?)').run(d.projectId, d.status, JSON.stringify(d))
+    changed('direction', Number(lastInsertRowid))
+    return directions.get(Number(lastInsertRowid))!
+  },
+  save(d: Direction) { db.prepare('UPDATE directions SET status = ?, data = ? WHERE id = ?').run(d.status, JSON.stringify(d), d.id); changed('direction', d.id) },
 }
 
 const read = <T,>(key: string, fallback: T): T => { const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(key); return r ? { ...fallback, ...JSON.parse(r.value as string) } : fallback }

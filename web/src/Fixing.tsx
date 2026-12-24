@@ -63,6 +63,7 @@ export function Fixing({ f, p, can }: { f: Finding; p?: Overview; can?: boolean 
         {summary && <Lead>{summary}</Lead>}
         {later.length > 0 && <div className="part"><h4>Changed since</h4><ol className="did">{later.map(s => <li key={s}><More>{s.replace(/^Then: /, '')}</More></li>)}</ol></div>}
         {fix && fix.prs.length > 0 && <div className="pulls">{fix.prs.map(x => <Pull key={x.url} pr={x} many={fix.prs.length > 1} />)}</div>}
+        {fix?.test && <div className="part"><h4>Failing test first</h4><ul className="checks"><li className={fix.test.result === 'shown' ? 'good' : ''}><Icon name={fix.test.result === 'shown' ? 'check' : 'dot'} size={13} /><span>{fix.test.result === 'shown' ? <code>{fix.test.file}</code> : 'No test shows this problem'}</span>{fix.test.result === 'shown' && <em>Fails without the fix, passes with it</em>}</li></ul><p>{fix.test.why}</p></div>}
         {checks.length > 0 && <div className="part"><h4>Checks {ran > 0 && <span>{passed} of {ran} passed</span>}</h4><ul className="checks">{checks.map(c => { const [icon, label, tone] = CHECK[c.result]; return <li key={c.repo + c.command} className={tone}><Icon name={icon} size={13} /><span>{c.command ? <code>{c.command}</code> : c.repo}{many && c.command && <small>{c.repo}</small>}</span><em>{label}</em></li> })}</ul></div>}
         {!working && !!fix?.runId && <OpenById id={fix.runId} />}
       </>}

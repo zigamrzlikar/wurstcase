@@ -6,6 +6,7 @@ import { executable } from './config.ts'
 import { stopTool } from './process-tree.ts'
 import { AGENTS, ready } from './agents/index.ts'
 import { findings } from './db.ts'
+import { none, noTestFor } from './failing.ts'
 import { closes, designText } from './fix.ts'
 import { checkout, forget, hasOwnWork, markOf, type Checkout } from './github.ts'
 import { git } from './discover.ts'
@@ -62,13 +63,14 @@ ${learned(f)}
 ${f.proof?.verdict === 'confirmed' ? `Checked before: ${[f.proof.steps, f.proof.saw, f.proof.code].filter(Boolean).join(' ')}` : 'Nobody has checked this yet, so find the cause in the code before you change anything.'}
 ${designText(f, true)}${c.run.params.note ? `\nThe founder asked for this in particular: ${c.run.params.note}\n` : ''}
 - Find the cause first. If the problem is not in this code, change nothing, open no pull request and say so.
-- Make the smallest change that really solves it. Follow the conventions of the repository, and add or update a test where the project has tests for that part.
+${noTestFor(f) ? '- Add or update a test where the project has tests for that part.' : '- Before you fix it, write a test that shows the problem, run it and see it fail. Then fix the code until it passes, and keep the test in the pull request. If no test can show it, or the project has none, say why in the pull request text.'}
+- Make the smallest change that really solves it. Follow the conventions of the repository.
 - Do not touch CI, deployment settings, environment files or secrets.
 - Run the project's own checks before you open the pull request.
 - Use the branch name ${mark} if you can choose it. Write this line at the end of the pull request text in any case, because it is how the change is found: ${mark}${closes(f, x.github) && `\n- Write this line in the pull request text too: ${closes(f, x.github)}`}`, x.dir, c.signal)
     const url = sessionUrl(said)
     if (code !== 0 || !url) throw new Error(`The agent in the cloud did not start. Claude said: ${said.trim().split('\n').slice(-3).join(' ').slice(0, 300) || `nothing (code ${code})`}`)
-    findings.setFix(f.id, { result: 'cloud', branch: '', prs: [], title: '', summary: 'An agent in the cloud is working on this. Its pull request shows up here by itself.', where: '', checks: [], retest: null, error: null, runId: c.run.id, at: Date.now(), cloud: { url, repo: x.repo.name, github: x.github, at: Date.now(), state: 'working' } })
+    findings.setFix(f.id, { result: 'cloud', branch: '', prs: [], title: '', summary: 'An agent in the cloud is working on this. Its pull request shows up here by itself.', where: '', checks: [], test: none(noTestFor(f) ?? 'An agent in the cloud makes this change, so Wurstcase cannot check it. The pull request says which test the agent wrote.'), retest: null, error: null, runId: c.run.id, at: Date.now(), cloud: { url, repo: x.repo.name, github: x.github, at: Date.now(), state: 'working' } })
     return { output: { findingId: f.id, result: 'cloud', summary: 'Handed to an agent in the cloud', url, opened: false }, cost: 0 }
   } catch (e) {
     const now = findings.get(f.id)

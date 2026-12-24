@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Part } from '../../server/course.ts'
 import type { Stage } from '../../server/stage.ts'
 import type { Suits } from '../../server/workflow.ts'
 import type { Place as OpenAt, Shown } from '../../server/threads.ts'
-import type { AgentId, Ballot, Finding, Flow, Guest, Pain, Project, Run, RunEvent, RunKind, Settings, Step, StepState, Tier, Usage, Workflow } from '../../server/types.ts'
+import type { AgentId, Ballot, Call, Direction, Finding, Flow, Guest, Pain, Project, Run, RunEvent, RunKind, Settings, Source, Step, StepState, Tier, Usage, Way, Workflow } from '../../server/types.ts'
 
 export type { Ballot, Candidate as Design, Choice, Choices, Connection, Feed, Finding, Group, Guest, Link, Pain, Persona, Place, Project, ProjectConfig, Run, RunKind, Settings, Step, StepState, Voter, Workflow } from '../../server/types.ts'
 export type Listed = Run & { gist: string | null; found: number; about: string | null }
@@ -10,7 +11,7 @@ export interface Doings { runs: Listed[]; flows: Progress[] }
 export type Progress = Pick<Flow, 'id' | 'projectId' | 'status' | 'trigger' | 'state' | 'createdAt' | 'finishedAt'> & { titles: Record<string, string> }
 export interface Went { personaId: string; run: Run | null; outcome: string | null; story: string | null; shot: number | null }
 export interface Overview extends Project {
-  workflow: Workflow; why: string[] | null; suits: Suits; votes: VoteNow[]; flow: Progress | null; /** For each step, the agents that worked on findings this time. */ seats: Record<string, Seat[]>; build: Record<Stage, number>; /** The same for the sources the building steps take from. */ backlog: Record<Stage, number>; sources: Record<string, { all: number; asked: number }>; asks: Record<string, (Run & { gist: string | null }) | null>
+  workflow: Workflow; why: string[] | null; suits: Suits; votes: VoteNow[]; /** The newest direction review, and why a new one may be worth it. */ course: { review: { id: number; status: Direction['status']; headline: string | null; call: Call | null } | null; hint: string | null }; flow: Progress | null; /** For each step, the agents that worked on findings this time. */ seats: Record<string, Seat[]>; build: Record<Stage, number>; /** The same for the sources the building steps take from. */ backlog: Record<Stage, number>; sources: Record<string, { all: number; asked: number }>; asks: Record<string, (Run & { gist: string | null }) | null>
   tiers: Tier[]; signsInAs: Record<string, string | null>
   oneLiner: string | null; stage: string | null; surface: string | null; readiness: number | null; early: boolean; core: { done: number; of: number } | null
   stages: Record<RunKind, Run | null>
@@ -29,6 +30,9 @@ export type SetupInfo = import('../../server/setup.ts').Setup
 export interface VoteNow { id: number; projectId: string; step: string | null; status: Ballot['status']; title: string; voted: string[] }
 export interface VoteDetail extends Ballot { project: string; finding: Finding | undefined; drawing: { id: number; status: Run['status']; lastEvent: string | null } | null }
 export interface Detail extends Overview { outputs: Partial<Record<RunKind, Run | null>>; personaOutputs: Run[]; findings: Finding[]; complaints: Pain[]; top: number[]; runs: Listed[]; askOutputs: Record<string, Run | null> }
+export interface DirectionDetail extends Direction { project: string; /** It is the direction the product has now. */ current: boolean; canSkip: boolean; job: { id: number; status: Run['status']; part: Part; lastEvent: string | null } | null }
+export interface Ready { projectId: string; analysed: boolean; unproven: number; people: number; hint: string | null; has: Record<Source['kind'], number> }
+export interface Directions { reviews: (Omit<DirectionDetail, 'sources' | 'trials' | 'ways'> & { ways: Pick<Way, 'id' | 'title'>[] })[]; ready: Ready[] }
 export type RunDetail = Omit<Run, 'threads'> & { threads: Shown[]; events: RunEvent[] }
 export type { OpenAt, Shown }
 /** An agent at work on one finding. */
@@ -80,13 +84,14 @@ export function useRoute() {
   return r
 }
 
-export const LABEL: Record<RunKind, string> = { index: 'Index', analyse: 'Analyse', core: 'Missing core features', document: 'Document', plan: 'Launch plan', persona: 'Personas', competitors: 'Competitors', complaints: 'Real complaints', verify: 'Proof', visual: 'Improve visual design', ux: 'Improve UX', ask: 'Custom step', decide: 'Decision', pick: 'Pick findings', vote: 'Design for a vote', propose: 'Plan the change', fix: 'Implement', retest: 'Try the change', notify: 'Message', intake: 'Bring in requests', tryout: 'Personas try it', expect: 'Work out what is right', critique: 'Review the suggestion', compare: 'Compare before and after' }
+export const LABEL: Record<RunKind, string> = { index: 'Index', analyse: 'Analyse', core: 'Missing core features', document: 'Document', plan: 'Launch plan', persona: 'Personas', competitors: 'Competitors', complaints: 'Real complaints', verify: 'Proof', visual: 'Improve visual design', ux: 'Improve UX', ask: 'Custom step', decide: 'Decision', pick: 'Pick findings', vote: 'Design for a vote', propose: 'Plan the change', fix: 'Implement', retest: 'Try the change', notify: 'Message', intake: 'Bring in requests', tryout: 'Personas try it', expect: 'Work out what is right', critique: 'Review the suggestion', compare: 'Compare before and after', direction: 'Direction review' }
 /** The person of a visit: one of the project's own, or somebody they brought in. */
 export const whoOf = (r: Pick<Run, 'params'>, p?: Overview) => p?.config.personas.find(x => x.id === r.params.personaId) ?? r.params.guest?.who
 /** What a job is called in a list, with its person or its own title. */
 export const nameOf = (r: Run, p?: Overview) => whoOf(r, p)?.name ?? (typeof r.params.title === 'string' ? r.params.title : LABEL[r.kind] ?? r.kind)
 /** Where a job's report opens. */
 export const placeOf = (r: Run, p?: Overview) => {
+  if (r.kind === 'direction') return `/direction/${r.params.review}`
   if (r.kind === 'vote' && r.params.ballot) return `/vote/${r.params.ballot}`
   if (r.params.findingId) return `/findings/${r.projectId}/${r.params.findingId}`
   const steps = p?.workflow.steps ?? [], step = steps.find(s => s.id === r.params.step) ?? steps.find(s => s.kind === r.kind)

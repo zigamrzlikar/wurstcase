@@ -10,11 +10,12 @@ function items(projects: Overview[]): Item[] {
   return [
     ...projects.map(p => ({ key: p.id, label: p.name, hint: p.oneLiner ?? 'Project', mark: <Logo p={p} size={26} />, run: to(`/p/${p.id}`) })),
     { key: 'flow', label: 'All projects', hint: 'Flow', run: to('/') }, { key: 'findings', label: 'Discover', hint: 'Findings to decide on', run: to('/findings') }, { key: 'build', label: 'Build', hint: 'Requests, agents at work and changes to review', run: to('/build') },
-    { key: 'votes', label: 'Votes', hint: 'Choose between designs', run: to('/votes') }, { key: 'activity', label: 'Activity', hint: 'Every job so far', run: to('/activity') }, { key: 'settings', label: 'Settings', hint: 'Linear, messages, voters, schedule and agent', run: to('/settings') }, { key: 'enrol', label: 'Enrol a project', hint: 'Add one from your folders', run: to('/enrol') },
+    { key: 'votes', label: 'Votes', hint: 'Choose between designs', run: to('/votes') }, { key: 'direction', label: 'Direction', hint: 'Whether these are the right products', run: to('/direction') }, { key: 'activity', label: 'Activity', hint: 'Every job so far', run: to('/activity') }, { key: 'settings', label: 'Settings', hint: 'Linear, messages, voters, schedule and agent', run: to('/settings') }, { key: 'enrol', label: 'Enrol a project', hint: 'Add one from your folders', run: to('/enrol') },
     ...projects.flatMap(p => [
       ...p.votes.map(v => ({ key: `vote${v.id}`, label: v.title, hint: v.status === 'making' ? 'Designs are being drawn' : 'Compare designs', mark: <span className="glyph"><Icon name="vote" size={14} /></span>, run: to(`/vote/${v.id}`) })),
       ...p.workflow.steps.map(x => ({ key: `${p.id}/${x.id}`, label: `${p.name}: ${x.title}`, hint: noteOf(p, x), mark: <span className="glyph"><Icon name={iconOf(x)} size={14} /></span>, run: to(`/p/${p.id}/${x.id}`) })),
       { key: `${p.id}!findings`, label: `Findings of ${p.name}`, hint: `${p.counts.new} to review`, run: to(`/findings/${p.id}`) },
+      { key: `${p.id}!direction`, label: `Direction of ${p.name}`, hint: p.config.direction?.title ?? 'Is this the right product?', run: to(`/direction/${p.course.review && p.course.review.status !== 'stopped' ? p.course.review.id : p.id}`) },
       { key: `${p.id}!build`, label: `Build for ${p.name}`, hint: `${p.build.review} to review`, run: to(`/build/${p.id}`) },
       { key: `${p.id}!flow`, label: `Run the workflow of ${p.name}`, hint: 'Run', run: async () => { await api('POST', `/projects/${p.id}/flow`); go(`/p/${p.id}`) } },
       ...p.config.personas.map(x => ({ key: `${p.id}/${x.id}`, label: `${x.name}, ${x.role}`, hint: p.name, mark: <Face persona={x} />, run: to(`/p/${p.id}/persona-${x.id}`) })),

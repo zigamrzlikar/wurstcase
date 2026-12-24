@@ -3,6 +3,7 @@ import { api, type Settings } from './api.ts'
 import { Icon } from './Icon.tsx'
 import { Chips } from './Fields.tsx'
 import { SetCard } from './Connection.tsx'
+import { MacNotifications } from './Notify.tsx'
 import { Act } from './ui.tsx'
 
 /** Who votes on designs. They all use this page for now. */
@@ -25,6 +26,7 @@ export function Talk({ s, where }: { s: Settings; where: string }) {
     <SetCard icon="notify" title="Tell me when">
     {say('asking', 'A workflow waits for my answer')}{say('vote', 'Two designs are ready to compare')}{say('failed', 'A step failed')}
     <Chips label="Send these to" options={[['mac', 'This computer'], ...s.connections.map((c): [string, string] => [c.id, c.name])]} value={s.alerts.to} save={to => alerts({ to })} />
+    <MacNotifications />
     </SetCard><SetCard icon="refer" title="Where messages can go" note={`Used here and in “Send a message” steps. Addresses are kept in ${where}.`}>
     {s.connections.length > 0 && <ul className="rows people-list">{s.connections.map(c => <li key={c.id}><span><b>{c.name}</b><small>{tested === c.id ? 'Test message sent' : TYPE[c.type][0]}</small></span><Act className="small" run={async () => { await api('POST', `/connections/${c.id}/test`); setTested(c.id) }}>Send a test</Act><Act className="icon-button" aria-label={`Remove ${c.name}`} run={async () => { if (confirm(`Remove ${c.name}? Steps that use it will fail until you choose another.`)) await api('DELETE', `/connections/${c.id}`) }}><Icon name="close" size={14} /></Act></li>)}</ul>}
     {adding ? <div className="own-form">

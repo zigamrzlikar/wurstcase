@@ -10,6 +10,7 @@ I built Wurstcase because I wanted a second opinion on my backlog. The useful bi
 - [One backlog](#one-backlog)
 - [Early products](#early-products)
 - [Working from evidence](#working-from-evidence)
+- [Is this the right product?](#is-this-the-right-product)
 - [Design reviews](#design-reviews)
 - [Workflows and presets](#workflows)
 - [Choose who does the work](#choose-who-does-the-work)
@@ -37,6 +38,8 @@ Open **Discover → Backlog**. Leave **All projects** selected to compare projec
   <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/backlog-dark.webp">
   <img alt="The backlog shows each item’s source, score and status across Loopstitch, Crumbline and Mossbook." src="../assets/readme/backlog-light.webp">
 </picture>
+
+Only proven findings, core features, requests and items you kept get a place **In order**. A finding nobody has checked waits under **Not checked yet**, and one the agent couldn't prove goes to **Not proven**. **Check the top 10** tries the ten that would matter most, so you decide how much of your plan goes into checking. **Keep** moves anything into the order without a check.
 
 Click a score to see how Wurstcase arrived at it.
 
@@ -97,6 +100,18 @@ Turn on **Work from evidence** in the project settings to follow up.
 3. **Proof** checks up to ten findings per run against the code and, when available, the running app. Use the evidence filter in **Findings** to see guesses, housekeeping, unchecked items and reports that didn't hold up.
 
 The first five proven findings in this view reflect harm, reach and supporting complaints. The backlog also considers effort, so the order can differ. With this setting on, only proven findings qualify for automatic export to Linear.
+
+## Is this the right product?
+
+Four hundred good findings can still belong to the wrong product. Open **Discover → Direction** and start a review when you want to question the product itself.
+
+1. **The verdict.** An agent writes down who the product is for, what it solves and why somebody would choose it, then looks for evidence against each claim. It can say keep going, narrow the focus, redesign it, change direction or that there isn't enough evidence. Unproven findings are left out, and a verdict that rests on too little is turned into “Not enough evidence”.
+2. **Other directions.** Unless the verdict is to keep going, you get two or three, each with screens you can click through and a list of what to keep, change and remove.
+3. **Trials.** Personas try the same task in today's product and in each direction, without knowing which one the review prefers. Today's product can win.
+4. **The case against.** Another agent argues against the favourite and plans a small test with real people. Personas are played by an agent, so they can't tell you what people want.
+5. **Your choice.** Nothing changes before you choose, and keeping today's version is always one of the choices. A new direction goes to every agent from then on. Findings it needs move up, those that no longer matter are set aside, and the way there is split into steps that each wait for your yes. You can take the direction back.
+
+A review is a series of jobs. If it reaches the weekly limit from Settings, it pauses and asks once. **Go on anyway** covers the rest of that review and leaves the limit as it is. Wurstcase also suggests one when at least four proven findings come back to the same complaint, or when at least three personas, and more than half of them, gave up. It never starts one by itself. It doesn't read usage data yet.
 
 ## Design reviews
 
@@ -191,9 +206,10 @@ In **Settings → Before anything is built**, choose which plans need approval. 
 [Connect GitHub](setup.md#connect-your-tools) and choose **Fix and open a draft pull request** on a finding. Here's what happens when you build locally.
 
 1. The agent works in a separate clone of the latest code on GitHub. If it can't find the problem or needs a decision, a new package or a deployment change, it stops and explains why.
-2. Wurstcase runs the available type checks, lint, tests and build without network access. On Linux this requires `bubblewrap`. If a check fails, Wurstcase checks the original code too. The agent gets one attempt to repair a new failure. If it still fails, there's no pull request. Python projects have no automatic checks yet.
-3. Wurstcase opens a draft for each changed repository on a `factory/…` branch. A linked issue in the same repository can close when you merge. Wurstcase never merges or force-pushes.
-4. On macOS and Windows, Wurstcase can start the changed app locally for a [browser retest](safety.md#isolated-checks-and-retests). By default, the original persona tries the change if available. You can also choose an independent persona. A **Fixed** result needs reproducible steps and a screenshot. Wurstcase records the outcome on the finding and tries to add it to the PR. If there's no web page to try, the result is **Could not tell**.
+2. For a bug or a UX problem, the agent first writes one new test that shows it. Wurstcase runs that test on the old code, where it has to fail, and again on the finished change, where it has to pass. If the agent alters the test while fixing, Wurstcase puts it back. The test stays in the pull request as its own commit. When there's no such test, the finding and the pull request say why, for example because the problem is about how something looks or because the project has no Jest, Vitest or Node tests. The fix then goes ahead without one.
+3. Wurstcase runs the available type checks, lint, tests and build without network access. On Linux this requires `bubblewrap`. If a check fails, Wurstcase checks the original code too. The agent gets one attempt to repair a new failure or a test that still fails. If it still fails, there's no pull request. Python projects have no automatic checks yet.
+4. Wurstcase opens a draft for each changed repository on a `factory/…` branch. A linked issue in the same repository can close when you merge. Wurstcase never merges or force-pushes.
+5. On macOS and Windows, Wurstcase can start the changed app locally for a [browser retest](safety.md#isolated-checks-and-retests). By default, the original persona tries the change if available. You can also choose an independent persona. A **Fixed** result needs reproducible steps and a screenshot. Wurstcase records the outcome on the finding and tries to add it to the PR. If there's no web page to try, the result is **Could not tell**.
 
 **Improve the fix** adds a commit based on the feedback. **Try it again** repeats just the retest. Both pick up changes you pushed to the branch. If you left edits in Wurstcase's clone, it saves them on a `kept/…` branch before updating.
 

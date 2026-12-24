@@ -5,6 +5,7 @@ import { ago, span, usd, useLive, type Doings, type Listed, type Overview, type 
 import { HOUR, Overall, Track, useNow } from './Runs.tsx'
 import type { Stage as At } from '../../server/stage.ts'
 import { Logo } from './brand.tsx'
+import { needsYou } from './Direction.tsx'
 import { Icon } from './Icon.tsx'
 import { More } from './ui.tsx'
 import { Mark } from './Rivals.tsx'
@@ -47,6 +48,7 @@ function needOf(p: Overview, front: Step[], s: State): Need | null {
   const asking = asksOf(p)[0], votes = p.votes.filter(v => v.status !== 'making')
   if (asking) return { rank: 0, text: 'Needs your answer', to: `/p/${p.id}/${asking.id}` }
   if (votes.length) return { rank: 0, text: votes.length > 1 ? `${votes.length} votes need you` : 'A vote needs you', to: `/vote/${votes[0].id}` }
+  if (needsYou(p.course)) return { rank: 0, text: p.course.review!.status === 'open' ? 'Choose a direction' : 'A direction review needs you', to: `/direction/${p.course.review!.id}` }
   if (p.build.plan) return { rank: 0, text: p.build.plan > 1 ? `${p.build.plan} plans need your yes` : 'A plan needs your yes', to: `/build/${p.id}` }
   const failed = p.workflow.steps.find(t => toneOf(p, t) === 'failed')
   if (failed) return { rank: 1, text: `${COLUMNS.find(c => c.kinds.includes(failed.kind!))?.title ?? failed.title} failed`, to: `/p/${p.id}/${failed.id}` }

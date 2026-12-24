@@ -39,7 +39,7 @@ const REPORT: Partial<Record<RunKind, (o: any, d: Detail) => React.ReactNode>> =
       <p>{f.lets} {f.why}</p><Facts rows={[['Start with', f.smallest], ['Based on', `${BASIS[f.basis]}. ${f.evidence}`]]} />
       <h5>Works when</h5><Points tone="good" items={f.done} /></li> })}</ol> : <p>Nothing is missing from the core.</p>}</Section>
     {o.wait.length > 0 && <Section title="Good ideas that can wait"><Points items={o.wait.map((x: any) => ({ title: x.what, text: x.why }))} /></Section>}
-    {d.counts.later > 0 && <Note icon="clock" action={<a className="button small" href={`#/findings/${d.id}`}>Open Findings</a>}>{d.counts.later} finding{d.counts.later === 1 ? '' : 's'} set aside. They are under “Once the core works”.</Note>}
+    {d.counts.later > 0 && <Note icon="clock" action={<a className="button small" href={`#/findings/${d.id}`}>Open Findings</a>}>{d.counts.later} finding{d.counts.later === 1 ? '' : 's'} set aside. They are under “Set aside”.</Note>}
   </>,
   analyse: (o, d) => <>
     <p className="lead">{o.oneLiner}</p>
@@ -359,7 +359,7 @@ function FindingsPanel({ d }: { d: Detail }) {
     <a className="button primary" href={`#/findings/${d.id}`}>Review {open.length || 'all'} finding{open.length === 1 ? '' : 's'}</a>
     {first.length > 0 && <Section title="Start with these"><FindingLines findings={first} /></Section>}
     {(['high', 'medium', 'low'] as const).map(s => { const x = open.filter(f => f.severity === s && !first.includes(f)); return x.length > 0 && <Section key={s} title={`${{ high: 'Important', medium: 'Worth doing', low: 'Small things' }[s]}, ${x.length}`}><FindingLines findings={x} max={6} /></Section> })}
-    {d.counts.later > 0 && <Note icon="clock" action={<a className="button small" href={`#/findings/${d.id}`}>Open Findings</a>}>{d.counts.later} more can wait until the core works.</Note>}
+    {d.counts.later > 0 && <Note icon="clock" action={<a className="button small" href={`#/findings/${d.id}`}>Open Findings</a>}>{d.counts.later} more can wait.</Note>}
     {kept.length > 0 && <Section title={`Kept, ${kept.length}`}><FindingLines findings={kept} max={6} /></Section>}
     {!d.findings.length && <Empty>Findings show up here once the analysis, a persona or the competitor job has finished.</Empty>}
   </>

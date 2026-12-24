@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { DATA_DIR, program } from './config.ts'
 import { findings, pains, projects, runs, type NewFinding } from './db.ts'
 import { isProven, isQuoteFrom, VERDICTS } from './evidence.ts'
-import { keptApart } from './backlog.ts'
+import { keptApart, ranked, ROUND } from './backlog.ts'
 import { runAgent, type AgentJob } from './agents/index.ts'
 import { chosen } from './fields.ts'
 import { admit, ARRIVAL, arrival, cameWith, HOW, mayBring, REASONS, type Reason } from './guests.ts'
@@ -58,7 +58,9 @@ export const known = (p: Project) => {
 export const reader = (c: Ctx): Pick<AgentJob, 'cwd' | 'addDirs' | 'signal' | 'onEvent'> => ({ cwd: sources(c.project)[0].path, addDirs: sources(c.project).slice(1).map(r => r.path), signal: c.signal, onEvent: c.log })
 
 /** What the founder said about the idea. It weighs more than what the code suggests. */
-const ideaOf = (p: Project) => p.config.idea ? `The idea, in the founder's own words. It wins over what the code or documents suggest:\n${p.config.idea}\n` : ''
+const ideaOf = (p: Project) => [p.config.idea && `The idea, in the founder's own words. It wins over what the code or documents suggest:\n${p.config.idea}\n`, courseOf(p)].filter(Boolean).join('\n')
+/** Where the founder decided to take it after a direction review. */
+export const courseOf = (p: Project) => { const d = p.config.direction; return d ? `The founder chose this direction for the product, so judge and plan with it in mind, also where the code is not there yet:\n${d.title}: ${d.idea}\nFor: ${d.who}${d.change.length ? `\nTo change: ${d.change.join('; ')}` : ''}${d.remove.length ? `\nTo remove: ${d.remove.join('; ')}` : ''}\n` : '' }
 const note = (p: Project) => earlyNote(p, latest(p, 'analyse'))
 
 async function index(c: Ctx): Promise<StageResult> {
@@ -469,14 +471,13 @@ export function checkQuotes(found: any[], items: Map<string, Item>) {
   return { kept: kept as Omit<Pain, 'people'>[], refused }
 }
 
-const BATCH = 10
 /** The account and device a finding was seen with, so the check happens in the same place. */
 const seenWith = (f: Finding) => { const r = runs.get(f.runId); return r?.kind === 'persona' ? { tier: r.params.tier ?? r.output?.persona?.tier as string | undefined, device: (r.output?.persona?.device ?? 'desktop') as Persona['device'] } : { tier: undefined, device: 'desktop' as const } }
 
 async function verify(c: Ctx): Promise<StageResult> {
-  const only = c.run.params.ids as number[] | undefined, waiting = findings.unchecked(c.project.id).filter(f => !only || only.includes(f.id))
+  const only = c.run.params.ids as number[] | undefined, waiting = ranked(findings.unchecked(c.project.id).filter(f => !only || only.includes(f.id)))
   if (!waiting.length) return { output: { checked: [], left: 0 }, cost: await weigh(c) }
-  const where = seenWith(waiting[0]), batch = waiting.filter(f => { const w = seenWith(f); return w.tier === where.tier && w.device === where.device }).slice(0, BATCH)
+  const where = seenWith(waiting[0]), batch = waiting.filter(f => { const w = seenWith(f); return w.tier === where.tier && w.device === where.device }).slice(0, ROUND)
   const all = findings.forProject(c.project.id), others = all.filter(f => !batch.includes(f) && f.status !== 'dismissed' && f.proof?.verdict !== 'not_there' && f.proof?.verdict !== 'duplicate')
   const heard = pains.forProject(c.project.id), verdicts = Object.keys(VERDICTS) as Verdict[]
   c.log('step', `Checking ${batch.length} of ${waiting.length} findings`)
@@ -492,7 +493,7 @@ async function verify(c: Ctx): Promise<StageResult> {
         severity: oneOf('high', 'medium', 'low'), duplicateOf: { type: 'integer', description: 'Only for a duplicate: the id of the other finding' },
         complaint: { type: 'string', description: 'The id of a complaint from the list that is about the same problem. Leave it out if none is.' },
         title: { type: 'string', description: 'Only if the claim was half right: a corrected task title, starting with a verb' }, detail: { type: 'string', description: 'Only if the claim was half right: what is really wrong' }, change: { type: 'string', description: 'Only if the claim was half right: the change that fixes what is really wrong' },
-      }, ['duplicateOf', 'complaint', 'title', 'detail', 'change']), BATCH) }),
+      }, ['duplicateOf', 'complaint', 'title', 'detail', 'change']), ROUND) }),
       prompt: `Check each of these claims about "${c.project.name}" yourself. ${open ? 'Use the product in the browser and read its code. Most claims need both: the browser shows what happens, the code shows whether it is always so.' : 'Read the code. There is no web page to open.'}
 ${open ? `\n${loginText(open)}Sign in first unless a claim is about a visitor who has not. Never write the password in your answer. If a claim is about another kind of account, settle it from the code.\n${ground(c, open)}\n` : ''}
 Verdicts:
@@ -651,4 +652,4 @@ ${open.slice(0, 80).map(f => `- ${f.severity}: ${named(f)}${f.proof ? ` (${VERDI
   return { output, cost }
 }
 
-export const STAGES: Record<Exclude<Run['kind'], 'fix' | 'retest' | 'visual' | 'ux' | 'pick' | 'vote' | 'notify' | 'intake' | 'tryout' | 'expect' | 'critique' | 'compare' | 'propose'>, (c: Ctx) => Promise<StageResult>> = { index, analyse, core, document, plan, persona, competitors, complaints, verify, ask, decide }
+export const STAGES: Record<Exclude<Run['kind'], 'fix' | 'retest' | 'visual' | 'ux' | 'pick' | 'vote' | 'notify' | 'intake' | 'tryout' | 'expect' | 'critique' | 'compare' | 'propose' | 'direction'>, (c: Ctx) => Promise<StageResult>> = { index, analyse, core, document, plan, persona, competitors, complaints, verify, ask, decide }

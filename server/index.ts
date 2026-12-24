@@ -8,14 +8,15 @@ import { getChromium } from './chromium.ts'
 import { keptOut, knowledgeDir } from './places.ts'
 import { setup, setupPatch } from './setup.ts'
 import { PLACE } from './vault.ts'
-import { ballots, bus, defaultConfig, findings, flows, pains, projects, runs, settings } from './db.ts'
+import { ballots, bus, defaultConfig, directions, findings, flows, pains, projects, runs, settings } from './db.ts'
 import { cleanSet } from './fields.ts'
-import { cameFrom, inBacklog, isTaken, lookAlike, ranked } from './backlog.ts'
+import { cameFrom, inBacklog, isTaken, lookAlike, ranked, ROUND, standing } from './backlog.ts'
 import { mergeAll, mergeSame } from './merge.ts'
 import { planWaits } from './plan.ts'
 import { approve, build } from './propose.ts'
 import { save } from './items.ts'
 import { coreOf, isEarly, PHASES } from './early.ts'
+import { canSkip, choose, dropCourse, goOn, hintOf, readiness, sayStep, SCREEN_RULES, screensDir, showAnyway, skipPart, startReview, stopReview } from './direction.ts'
 import { bundleFor, detectDev, discover, findRepos, repoKey } from './discover.ts'
 import { isProven, level, topFive } from './evidence.ts'
 import { answer, cancelFlow, retryFlow, runStep, startFlow, suggested, suitsOf } from './flows.ts'
@@ -29,11 +30,12 @@ import { VISUAL, waitsForYou } from './work.ts'
 import { crewFor } from './agents/crew.ts'
 import { stageOf } from './stage.ts'
 import { slug } from './knowledge.ts'
+import { allowed, ask, openSettings } from './mac-desktop.ts'
 import * as linear from './linear.ts'
 import { CALLBACK, cancelGithub, finishLinear, github, NEW_APP, signedIn, signInGithub, startLinear } from './signin.ts'
 import { cancel, cancelAll, cancelProject, enqueue, holdNow, linearError, startPersonas, startScheduler } from './queue.ts'
 import { tierFor, tiersOf } from './testbeds/index.ts'
-import type { Ballot, Finding, Flow, Guest, ItemKind, Project, ProjectConfig, Run, RunKind, Workflow } from './types.ts'
+import type { Ballot, Direction, Finding, Flow, Guest, ItemKind, Project, ProjectConfig, Run, RunKind, Workflow } from './types.ts'
 import { check, checkPlaces, ITEMS, JOBS, OWN, WORK } from './workflow.ts'
 
 class Bad extends Error { status: number; constructor(message: string, status = 400) { super(message); this.status = status } }
@@ -73,6 +75,7 @@ function gist(r: Run | null): string | null {
     case 'expect': return o.behaviour.length > 90 ? `${o.behaviour.slice(0, 88)}…` : o.behaviour
     case 'critique': return o.verdict === 'good' ? 'Good as it is' : o.verdict === 'change' ? 'Good, with changes' : 'Would not build it'
     case 'compare': return o.verdict === 'better' ? 'Better than before' : o.verdict === 'worse' ? 'Worse than before' : o.verdict === 'same' ? 'No better than before' : 'Could not tell'
+    case 'direction': return ({ judge: 'Gave its verdict', ways: 'Proposed directions', draw: 'Drew one direction', try: 'A persona tried the task', argue: 'Argued against the favourite', split: 'Split the way there into steps' } as Record<string, string>)[o.did] ?? null
     default: return null
   }
 }
@@ -96,6 +99,14 @@ function aboutVote(b: Ballot) {
 }
 /** Votes that wait for somebody, for the page's own bar. */
 const votesNow = (projectId: string) => ballots.all().filter(b => b.projectId === projectId && ['making', 'open', 'stuck'].includes(b.status)).map(b => ({ id: b.id, projectId: b.projectId, step: b.step, status: b.status, title: findings.get(b.findingId)?.title ?? '', voted: b.rounds.at(-1)?.winner === null ? b.rounds.at(-1)!.votes.map(v => v.who) : [] }))
+
+/** A direction review with what the page needs around it. */
+function aboutDirection(d: Direction) {
+  const job = d.status === 'working' ? runs.active().find(r => r.kind === 'direction' && r.params.review === d.id) : null
+  return { ...d, project: projects.get(d.projectId)?.name ?? '', current: projects.get(d.projectId)?.config.direction?.id === d.id, canSkip: canSkip(d), job: job ? { id: job.id, status: job.status, part: job.params.part, lastEvent: runs.lastEvent(job.id) } : null }
+}
+/** The newest review of a project in short, and why a new one may be worth it. */
+function courseNow(p: Project) { const d = directions.latest(p.id); return { review: d && { id: d.id, status: d.status, headline: d.view?.headline ?? null, call: d.view?.call ?? null }, hint: hintOf(p, d) } }
 
 function visit(projectId: string, personaId: string) {
   const last = runs.latest(projectId, 'persona', { personaId, status: 'done' })
@@ -153,7 +164,7 @@ function overview(p: Project) {
   return {
     ...p,
     /** The steps this project goes through, and why they were suggested. Null when you made it your own. */
-    workflow, why: p.config.workflow ? null : ideal.why, suits: suitsOf(p), flow: progress(flows.latest(p.id)), votes: votesNow(p.id),
+    workflow, why: p.config.workflow ? null : ideal.why, suits: suitsOf(p), flow: progress(flows.latest(p.id)), votes: votesNow(p.id), course: courseNow(p),
     seats: seatsOf(p, workflow, flows.latest(p.id)), build: building(all), backlog: building(all.filter(f => isTaken(f, p.config.skips))), sources: perSource(all),
     asks: Object.fromEntries(workflow.steps.filter(ofStep).map(s => { const r = runs.latest(p.id, s.type === 'job' ? s.kind! : s.type as RunKind, { step: s.id }); return [s.id, r && { ...light(r)!, gist: gist(r) }] })),
     /** Accounts personas can sign in with, and the one each of them uses unless you pick another. */
@@ -311,7 +322,15 @@ const routes: [string, RegExp, Handler][] = [
     if (b.say !== 'change' || !note) throw new Bad('Say what should be different')
     return enqueue(f.projectId, 'propose', 'manual', { findingId: f.id, note, ...(f.work!.plan!.set && { set: f.work!.plan!.set }) })
   }],
-  ['GET', /^\/api\/backlog$/, () => { const all = findings.all().filter(inBacklog), open = all.filter(f => !f.fix); return { findings: ranked(withWork(all)).map(f => ({ ...f, asks: waitsForYou(f) })), pairs: lookAlike(open) } }],
+  ['GET', /^\/api\/backlog$/, () => { const all = findings.all().filter(inBacklog), open = all.filter(f => !f.fix); return { findings: ranked(withWork(all)).map(f => ({ ...f, asks: waitsForYou(f), standing: standing(f) })), pairs: lookAlike(open), checking: [...new Set(runs.active().filter(r => r.kind === 'verify').map(r => r.projectId))] } }],
+  // One round of checks: the ones you chose, or the most important of a project.
+  ['POST', /^\/api\/projects\/([\w-]+)\/check$/, ([id], b) => {
+    found(projects.get(id), 'The project')
+    const want = Array.isArray(b.ids) ? b.ids.slice(0, 50).map(Number) : null, open = ranked(findings.unchecked(id)), ids = (want ? open.filter(f => want.includes(f.id)) : open.slice(0, ROUND)).map(f => f.id)
+    if (!ids.length) throw new Bad('Everything here has been checked')
+    if (runs.active().some(r => r.projectId === id && r.kind === 'verify')) throw new Bad('A check is already going on')
+    return enqueue(id, 'verify', 'manual', { ids })
+  }],
   ['POST', /^\/api\/backlog\/merge$/, (_, b) => { try { return mergeAll((Array.isArray(b.ids) ? b.ids : []).slice(0, 20).map(Number)) } catch (e) { throw new Bad((e as Error).message) } }],
   ['POST', /^\/api\/findings\/(\d+)\/apart$/, ([id], b) => { found(findings.get(+id), 'The finding'); found(findings.get(Number(b.from)), 'The other finding'); findings.part(+id, Number(b.from)); return { ok: true } }],
   ['POST', /^\/api\/findings\/(\d+)\/vote$/, ([id], b) => {
@@ -331,9 +350,28 @@ const routes: [string, RegExp, Handler][] = [
     }
     try { return aboutVote(act[what]()) } catch (e) { throw new Bad((e as Error).message) }
   }],
+  ['GET', /^\/api\/directions$/, () => ({ reviews: directions.all().map(aboutDirection).map(({ sources, trials, ways, ...d }) => ({ ...d, ways: ways.map(({ id, title }) => ({ id, title })) })), ready: projects.all().map(readiness) })],
+  ['GET', /^\/api\/directions\/(\d+)$/, ([id]) => aboutDirection(found(directions.get(+id), 'The review'))],
+  ['POST', /^\/api\/projects\/([\w-]+)\/direction$/, ([id], b) => {
+    const p = found(projects.get(id), 'The project')
+    if (b.later) { projects.update(id, { config: { directionLater: Date.now() } }); return { ok: true } }
+    try { return aboutDirection(startReview(p, b.people)) } catch (e) { throw new Bad((e as Error).message) }
+  }],
+  ['POST', /^\/api\/directions\/(\d+)\/(go|stop|anyway|skip|choose|drop|step)$/, ([id, what], b) => {
+    found(directions.get(+id), 'The review')
+    const act: Record<string, () => unknown> = {
+      go: () => goOn(+id), stop: () => { const job = stopReview(+id); if (job) cancel(job) }, anyway: () => showAnyway(+id), skip: () => skipPart(+id),
+      choose: () => choose(+id, Number(b.way)), drop: () => dropCourse(+id), step: () => sayStep(+id, Number(b.at), b.yes === true),
+    }
+    try { act[what]() } catch (e) { throw new Bad((e as Error).message) }
+    return aboutDirection(directions.get(+id)!)
+  }],
   ['POST', /^\/api\/connections$/, async (_, b) => { try { return await addConnection(b) } catch (e) { throw new Bad((e as Error).message) } }],
   ['DELETE', /^\/api\/connections\/([\w-]+)$/, async ([id]) => { await removeConnection(id); return { ok: true } }],
   ['POST', /^\/api\/connections\/([\w-]+)\/test$/, async ([id]) => { try { await send(id, 'Wurstcase', 'This is a test message. The connection works.') } catch (e) { throw new Bad((e as Error).message) } return { ok: true, to: placeName(id) } }],
+  ['GET', /^\/api\/notifications$/, async () => ({ allowed: await allowed() })],
+  ['POST', /^\/api\/notifications\/ask$/, async () => ({ allowed: await ask() })],
+  ['POST', /^\/api\/notifications\/settings$/, async () => { await openSettings(); return { ok: true } }],
   ['POST', /^\/api\/sources$/, async (_, b) => { try { return await addFeed(b) } catch (e) { throw new Bad((e as Error).message) } }],
   ['DELETE', /^\/api\/sources\/([\w-]+)$/, async ([id]) => { await removeFeed(id); return { ok: true } }],
   ['POST', /^\/api\/projects\/([\w-]+)\/intake$/, ([id], b) => {
@@ -425,6 +463,13 @@ export const server = createServer(async (req, res) => {
       if (!existsSync(p)) return json(404, { error: 'No such design' })
       // Drawn by an agent, so it gets no scripts, no network and no access to this page.
       res.setHeader('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox")
+      return file(res, p)
+    }
+    const screen = /^\/api\/directions\/(\d+)\/(\d+)\/(\d+\.html)$/.exec(path)
+    if (screen) {
+      const p = join(screensDir(+screen[1]), screen[2], screen[3])
+      if (!existsSync(p)) return json(404, { error: 'No such screen' })
+      res.setHeader('content-security-policy', SCREEN_RULES)
       return file(res, p)
     }
     const shot = /^\/api\/shots\/(\d+)\/((?:ref-)?\d+\.jpg)$/.exec(path)

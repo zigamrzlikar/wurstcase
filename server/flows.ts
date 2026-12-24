@@ -8,6 +8,7 @@ import { cancel, checkWhatIsNew, enqueue } from './queue.ts'
 import { heads } from './source.ts'
 import { testbedFor } from './testbeds/index.ts'
 import type { Ballot, Fact, Flow, Project, Run, Step, StepState, Trigger } from './types.ts'
+import { partEnded } from './direction.ts'
 import { drawingEnded, startVote, stopVote } from './vote.ts'
 import { arriving, handedOn, offered, openChanges, sortByType, waitsForYou } from './work.ts'
 import { peopleFor } from './items.ts'
@@ -112,6 +113,7 @@ export function join(run: Run) {
 /** Called whenever a job ends, however it ended. */
 export function settle(run: Run) {
   if (run.kind === 'vote') return drawingEnded(Number(run.params.ballot), runs.get(run.id)?.error ?? null)
+  if (run.kind === 'direction') return partEnded(run)
   const flow = flows.active(run.projectId)
   if (!flow) return
   const step = flow.workflow.steps.find(s => flow.state[s.id]?.status === 'running' && flow.state[s.id].runs.includes(run.id))

@@ -1,7 +1,7 @@
 import type { Phase } from './early.ts'
 import type { Reason } from './guests.ts'
 
-export type RunKind = 'index' | 'analyse' | 'document' | 'plan' | 'persona' | 'competitors' | 'complaints' | 'verify' | 'visual' | 'ux' | 'pick' | 'vote' | 'fix' | 'retest' | 'notify' | 'intake' | 'tryout' | 'expect' | 'critique' | 'compare' | 'propose' | 'core' | 'ask' | 'decide'
+export type RunKind = 'index' | 'analyse' | 'document' | 'plan' | 'persona' | 'competitors' | 'complaints' | 'verify' | 'visual' | 'ux' | 'pick' | 'vote' | 'fix' | 'retest' | 'notify' | 'intake' | 'tryout' | 'expect' | 'critique' | 'compare' | 'propose' | 'core' | 'ask' | 'decide' | 'direction'
 export type RunStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 export type FindingStatus = 'new' | 'accepted' | 'dismissed'
 export type Trigger = 'enrolment' | 'manual' | 'schedule'
@@ -103,6 +103,10 @@ export interface ProjectConfig {
   autoPush: boolean
   /** Start from real complaints, and check every finding before it counts. */
   evidence: boolean
+  /** Where you chose to take the product after a direction review, or null. */
+  direction: Course | null
+  /** When you last said not now to a suggested direction review. */
+  directionLater: number
   /** Days between automatic runs. 0 turns a job off. */
   schedule: { refresh: number; persona: number; competitors: number; complaints: number }
   personas: Persona[]
@@ -139,9 +143,11 @@ export interface Proof { harm?: Harm; reach?: Reach; verdict: Verdict; steps: st
 
 export interface PullRequest { repo: string; github: string; number: number; url: string; branch: string; base: string; commit: string; files: string[]; state: 'open' | 'merged' | 'closed' }
 export interface Check { repo: string; command: string; result: 'passed' | 'failed' | 'failed before' | 'none' }
+/** The test that fails on the old code and passes on the change, or why there is none. */
+export interface ShownBy { result: 'shown' | 'none'; repo: string; file: string; command: string; /** What it checks, or the reason there is no test. */ why: string }
 /** What the persona met when they tried the changed product. */
 export interface Retest { verdict: 'fixed' | 'still_there' | 'could_not_tell'; who: string; same: boolean; steps: string; saw: string; shot: string | null; broke: string[]; commits: string[]; runId: number; at: number }
-export interface Fix { result: 'opened' | 'not_there' | 'too_big' | 'unclear' | 'cloud'; branch: string; prs: PullRequest[]; title: string; summary: string; where: string; checks: Check[]; retest: Retest | null; error: string | null; runId: number; at: number; cloud?: CloudWork }
+export interface Fix { result: 'opened' | 'not_there' | 'too_big' | 'unclear' | 'cloud'; branch: string; prs: PullRequest[]; title: string; summary: string; where: string; checks: Check[]; /** Missing on changes from before tests came first. */ test?: ShownBy; retest: Retest | null; error: string | null; runId: number; at: number; cloud?: CloudWork }
 /** An agent that works outside this computer. Its pull request is found by a mark in the text. */
 export interface CloudWork { url: string | null; repo: string; github: string; at: number; state: 'working' | 'opened' | 'silent' }
 
@@ -196,8 +202,10 @@ export interface Finding {
   work: Work | null
   /** Something the idea does not work without. */
   core: boolean
-  /** Set aside until the core of an early product works. */
+  /** Set aside: until the core of an early product works, or because it does not fit the direction you chose. */
   later: boolean
+  /** How it fits the direction you chose. Null without one, or when it makes no difference. */
+  course: 'serves' | 'off' | null
   /** The finding this one was merged into. Lists leave it out then. */
   into: number | null
   /** What was merged into this one. */
@@ -209,6 +217,35 @@ export interface Finding {
   /** The vote about how it should look, if there is one. */
   ballot?: { id: number; status: Ballot['status']; title: string | null }
   linearId: string | null; linearIdentifier: string | null; linearUrl: string | null; linearState: string | null; linearDone: boolean
+}
+
+/** What a direction review concludes. unknown: there is not enough evidence to say. */
+export type Call = 'keep' | 'narrow' | 'redesign' | 'change' | 'unknown'
+/** Something the factory knows about a product that a review may point at. `ref` is its name in a review. */
+export interface Source { ref: string; kind: 'finding' | 'request' | 'complaint' | 'rival' | 'visit' | 'review'; label: string; href: string }
+export interface Clue { ref: string; says: string }
+export interface Claim { about: 'who' | 'problem' | 'why'; claim: string; basis: string; holds: 'yes' | 'partly' | 'no' | 'unknown'; for: Clue[]; against: Clue[] }
+export interface View { claims: Claim[]; call: Call; headline: string; why: string; cause: string; sure: 'high' | 'medium' | 'low'; wouldChange: string[]; missing: string[]; /** What the factory corrected, because the evidence did not carry it. */ corrected: string }
+/** One way the product could go, with the screens of its main task. */
+export interface Way { id: number; title: string; idea: string; who: string; keep: string[]; change: string[]; remove: string[]; risk: string; size: 'S' | 'M' | 'L'; refs: string[]; screens: { file: string; name: string }[] }
+/** How far a persona got. Way 0 is the product as it is today. */
+export interface Went { way: number; outcome: 'achieved' | 'partly' | 'gave up' | 'could not test'; actions: number; stuck: string; says: string }
+export interface Trial { personaId: string; who: string; on: 'today' | 'drawn'; results: Went[]; prefers: number | null; why: string; skipped?: string; runId: number }
+/** A small test with real people, because personas are played by an agent. */
+export interface RealTest { question: string; who: string; people: number; days: number; show: string; ask: string[]; goOn: string; stop: string }
+export interface Doubt { points: { title: string; text: string; refs: string[] }[]; weakest: string; result: 'stands' | 'shaken' | 'falls'; says: string; test: RealTest }
+/** One part of the way there. Nothing is done about it before you say yes. */
+export interface Stride { title: string; detail: string; done: string; effort: 'S' | 'M' | 'L'; say: 'yes' | 'no' | null; findingId: number | null }
+export interface Course { id: number; way: number; title: string; idea: string; who: string; change: string[]; remove: string[]; at: number }
+export interface Direction {
+  id: number; projectId: string
+  /** held: the weekly limit is reached, so it asks before it goes on. open: it waits for your choice. */
+  status: 'working' | 'held' | 'stuck' | 'open' | 'chosen' | 'stopped'
+  people: string[]; device: 'desktop' | 'mobile'; /** You want to see alternatives whatever the verdict. */ anyway: boolean; /** You said that this review may go past the weekly limit. */ past?: boolean
+  sources: Source[]; /** Findings that nobody had checked, so they were left out. */ unproven: number
+  view: View | null; task: string; ways: Way[]; trials: Trial[]; favourite: number | null; doubt: Doubt | null
+  chosen: number | null; dropped: boolean; steps: Stride[] | null; /** How many findings moved up, and how many were set aside. */ moved: { serves: number; off: number } | null
+  error: string | null; createdAt: number; finishedAt: number | null
 }
 
 export type AgentId = 'claude' | 'codex'

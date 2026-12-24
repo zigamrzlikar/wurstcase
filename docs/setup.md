@@ -36,6 +36,14 @@ On Linux without a usable `secret-tool` and D-Bus session, `secrets.json` is a p
 
 See [Safety](safety.md) for what your agent and connected services receive.
 
+## Notifications on a Mac
+
+Wurstcase offers to turn on notifications once you have a project. You can also do it under **Settings → Messages**. It builds a small app in `~/Library/Application Support/Wurstcase` and macOS asks whether Wurstcase may send notifications. Choose **Allow**. A click on a notification then opens the item it's about.
+
+macOS asks only once. If you said no, **Settings → Messages** has a button that opens the right page in System Settings.
+
+Building the app takes a few seconds and needs Apple's command line tools (`xcode-select --install`). Without them, notifications come from Script Editor and show the address as text.
+
 ## Start it at login
 
 Run `npm run autostart` to start Wurstcase at login and restart it if it crashes. Run `npm run autostart -- off` to turn that off. Starting Wurstcase at login leaves your scheduling settings alone.

@@ -61,7 +61,7 @@ function Open({ f, p, act, error }: { f: Finding; p?: Overview; act: (to: Status
     <Fixing f={f} p={p} can={p?.canFix} />
     <Evidence f={f} />
     <h3>What it is based on</h3><Facts rows={[['Evidence', f.origin?.url ? <Out href={f.origin.url} icon="intake">{f.origin.key} in {f.origin.name}</Out> : f.evidence], ['State there', f.origin?.state], ['Also reported as', f.also.length > 0 && <ul className="also-list">{f.also.map(a => <li key={a.id}>{a.origin?.url ? <Out href={a.origin.url} icon="intake">{a.title}</Out> : a.title}</li>)}</ul>], ['Heard from', f.origin?.people ? `${f.origin.people} pieces of feedback` : ''], ['Found by', f.origin?.type !== 'hand' && f.source]]} />
-    {f.later && <Note icon="clock" action={<Act className="small" run={() => api('POST', `/findings/${f.id}`, { later: false })}>Do it now</Act>}>Set aside until the core of {p?.name ?? 'the product'} works.</Note>}
+    {f.later && <Note icon="clock" action={<Act className="small" run={() => api('POST', `/findings/${f.id}`, { later: false })}>Do it now</Act>}>{f.course === 'off' ? <>Set aside, because it does not fit the direction you chose for {p?.name ?? 'the product'}.</> : <>Set aside until the core of {p?.name ?? 'the product'} works.</>}</Note>}
     <div className="triage-actions">
       {f.linearIdentifier ? <a className="button" href={f.linearUrl ?? '#'} target="_blank" rel="noreferrer">{f.linearIdentifier}, {f.linearState}</a> : <>
         {f.status === 'new' && <button className="primary" onClick={() => act('accepted')}>Keep <kbd>E</kbd></button>}

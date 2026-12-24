@@ -103,7 +103,7 @@ export const shotOf = (f: Finding) => { const s = /\b(\d+\.jpg)\b/.exec(f.eviden
 
 /** Findings of a project that checks them are proven, or filed under why not. Other projects list everything. */
 export type Show = 'proven' | Exclude<Level, 'people' | 'fault' | 'core'> | 'later'
-export const SHOWS: [Show, string][] = [['proven', 'Proven'], ['guess', 'Guesses'], ['chore', 'Housekeeping'], ['dropped', 'Did not hold up'], ['unchecked', 'Not checked yet'], ['later', 'Once the core works']]
+export const SHOWS: [Show, string][] = [['proven', 'Proven'], ['guess', 'Guesses'], ['chore', 'Housekeeping'], ['dropped', 'Did not hold up'], ['unchecked', 'Not checked yet'], ['later', 'Set aside']]
 export const showOf = (f: Finding, checks: boolean): Show => f.later ? 'later' : !checks || level(f) === 'core' || isProven(f) ? 'proven' : level(f) as Show
 const effort = { S: 0, M: 1, L: 2 }
 /** What the idea cannot do without comes first. Then proof where there is some, then harm, then how often it was met, then the smaller job. */

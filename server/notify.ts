@@ -2,7 +2,8 @@
 import { randomUUID } from 'node:crypto'
 import { PORT } from './config.ts'
 import { settings } from './db.ts'
-import { notification } from './system.ts'
+import { macNotification } from './mac-desktop.ts'
+import { MAC, notification } from './system.ts'
 import { drop, keep, QUIET, secret } from './vault.ts'
 import type { Connection } from './types.ts'
 
@@ -41,13 +42,13 @@ export async function removeConnection(id: string) {
 export const linkTo = (hash: string) => `http://localhost:${PORT}/#/${hash}`
 export const placeName = (to: string) => to === 'mac' ? 'this computer' : settings.get().connections.find(c => c.id === to)?.name ?? null
 
-/** Sends one message, or throws a sentence that can be shown. Error texts never contain the address. */
-export async function send(to: string, title: string, text: string): Promise<void> {
+/** Sends one message, or throws a sentence that can be shown. Error texts never contain the address. A click opens the link, or else the last one in the text. */
+export async function send(to: string, title: string, text: string, link?: string): Promise<void> {
   const c = settings.get().connections.find(x => x.id === to)
   if (to !== 'mac' && !c) throw new Error('The place this message goes to was removed. Choose another in the step.')
   if (!c) {
     if (QUIET) { sent.push({ to, title, text }); return }
-    await notification(title, text)
+    await (MAC ? macNotification(title, text, link) : notification(title, text))
     return
   }
   const url = await secret(service(c.id))

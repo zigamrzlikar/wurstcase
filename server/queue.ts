@@ -17,6 +17,7 @@ import { intake } from './intake.ts'
 import { isOutside } from './told.ts'
 import { chosen } from './fields.ts'
 import { resumeVotes, vote } from './vote.ts'
+import { direction, resumeDirections } from './direction.ts'
 import { after, JOBS as NAMES } from './workflow.ts'
 import { heads, refresh } from './source.ts'
 import { inUse, wishes } from './agents/index.ts'
@@ -24,13 +25,13 @@ import { AGENT_NAMES } from './agents/crew.ts'
 import { STAGES as JOBS, type Open, type StageResult } from './stages.ts'
 import type { Project, Run, RunKind, Trigger, Usage } from './types.ts'
 
-const STAGES = { ...JOBS, visual, ux, pick, vote, fix, retest, notify, intake, tryout, expect, critique, compare, propose }
+const STAGES = { ...JOBS, visual, ux, pick, vote, fix, retest, notify, intake, tryout, expect, critique, compare, propose, direction }
 const working = new Map<number, AbortController>()
 const DAY = 86_400_000
 
 /** Adds a run, unless the same one is already waiting or running. */
 export function enqueue(projectId: string, kind: RunKind, trigger: Trigger, params: Run['params'] = {}): Run {
-  const same = runs.active().find(r => r.projectId === projectId && r.kind === kind && r.params.personaId === params.personaId && r.params.findingId === params.findingId && (r.params.note ?? '') === (params.note ?? '') && r.params.ballot === params.ballot && (!['ask', 'decide', 'pick', 'notify', 'intake', 'verify'].includes(kind) || r.params.step === params.step))
+  const same = runs.active().find(r => r.projectId === projectId && r.kind === kind && r.params.personaId === params.personaId && r.params.findingId === params.findingId && (r.params.note ?? '') === (params.note ?? '') && r.params.ballot === params.ballot && r.params.review === params.review && (!['ask', 'decide', 'pick', 'notify', 'intake', 'verify'].includes(kind) || r.params.step === params.step))
   const set = params.set ?? (params.flow || params.step ? undefined : usualSet(projects.get(projectId)!, kind))
   const run = same ?? runs.insert(projectId, kind, trigger, { ...params, ...(set && { set }) })
   queueMicrotask(pump)
@@ -112,7 +113,12 @@ async function execute(run: Run) {
     }
     // Inside a workflow the next step follows from the workflow.
     if (run.kind === 'complaints' && config.evidence && !run.params.flow) startPersonas(projects.get(project.id)!, run.trigger)
-    if (run.kind === 'verify' && r.output.left && !run.params.flow) enqueue(project.id, 'verify', run.trigger)
+    // A round you asked for ends with what you asked for. One that started by itself also stops at the weekly limit.
+    if (run.kind === 'verify' && r.output.left && !run.params.flow) {
+      const hold = run.trigger === 'manual' ? null : holdNow()
+      if (hold) log('blocked', `${r.output.left} findings are not checked yet: the weekly limit in Settings is reached.`)
+      else enqueue(project.id, 'verify', run.trigger, run.params.ids ? { ids: run.params.ids } : {})
+    }
     // Nobody has to say yes, so the build follows at once, in the same step.
     if (run.kind === 'propose' && !r.output.waits) joinFlow(enqueue(project.id, 'fix', run.trigger, run.params))
     if (run.kind === 'fix' && r.output.opened && !triesLater(run)) enqueue(project.id, 'retest', run.trigger, { findingId: run.params.findingId })
@@ -196,6 +202,7 @@ async function sync() {
 export function startScheduler() {
   runs.failInterrupted()
   resumeVotes()
+  resumeDirections()
   resumeFlows()
   wakeFlows()
   rmSync(join(DATA_DIR, 'work'), { recursive: true, force: true })
