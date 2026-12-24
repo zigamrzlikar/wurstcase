@@ -1,13 +1,13 @@
-import { tmp } from './setup.ts'
+import { fakeCli, tmp } from './setup.ts'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Claim, Direction, Finding, Project, Proof, Source, Trial, View } from '../server/types.ts'
 
 /** Stands in for Claude and answers each part of a review by how its prompt begins. */
-const fake = join(tmp, 'reviewer'), broken = join(tmp, 'broken')
-writeFileSync(fake, `#!${process.execPath}
+const broken = join(tmp, 'broken')
+fakeCli('CLAUDE', `
 let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const fs=require('fs'),say=o=>console.log(JSON.stringify({type:'result',structured_output:o,total_cost_usd:0.01})),clue=r=>({ref:r,says:'It says so'})
 const refs=[...s.matchAll(/^([FQ]\\d+)/gm)].map(m=>m[1]),ids=[...s.matchAll(/^- id (\\d+)/gm)].map(m=>+m[1])
 if(fs.existsSync(${JSON.stringify(broken)}))return console.log(JSON.stringify({type:'result',is_error:true,errors:['It broke']}))
@@ -18,11 +18,10 @@ if(s.includes('versions of a product'))return say({versions:['A','B'].map(versio
 if(s.includes('Argue against it'))return say({points:[{title:'p',text:'t',refs:[]},{title:'q',text:'t',refs:[]}],weakest:'w',result:'shaken',says:'s',test:{question:'q',who:'w',people:5,days:3,show:'s',ask:['a','b'],goOn:'g',stop:'s'}})
 if(s.includes('chose this direction'))return say({steps:[{title:'First step',detail:'d',done:'x',effort:'S'},{title:'Second step',detail:'d',done:'x',effort:'M'}],serves:ids.slice(0,1),off:ids.slice(1)})
 console.log(JSON.stringify({type:'result',is_error:true,errors:['Not in tests: '+s.slice(0,60)]}))})`)
-chmodSync(fake, 0o755); process.env.FACTORY_CLAUDE = fake
 
 const { defaultConfig, directions, findings, projects, runs, settings } = await import('../server/db.ts')
 const { hintFor, nextPart, onlyScreens, settleView, standings } = await import('../server/course.ts')
-const { choose, dropCourse, goOn, reachable, resumeDirections, sayStep, screensDir, serveScreens, skipPart, sourcesFor, startReview, stopReview } = await import('../server/direction.ts')
+const { choose, dropCourse, goOn, plainQuotes, reachable, resumeDirections, sayStep, screensDir, serveScreens, skipPart, sourcesFor, startReview, stopReview } = await import('../server/direction.ts')
 const { ranked, standing, worth } = await import('../server/backlog.ts')
 const { eligible } = await import('../server/work.ts')
 
@@ -121,6 +120,15 @@ test('from the verdict to the steps: nothing changes before you choose', async (
   const s = sayStep(d.id, 0, true).steps![0]; assert.equal(get(s.findingId!).status, 'accepted'); sayStep(d.id, 1, false); assert.throws(() => sayStep(d.id, 0, true))
   dropCourse(d.id)
   assert.equal(projects.get(p.id)!.config.direction, null); assert.ok(F.every(i => !get(i).later && !get(i).course)); assert.equal(ranked(findings.forProject(p.id)).length, order + 1)
+})
+test('what was fixed since is named as fixed, not as evidence', () => {
+  const p = make(); add(p, 'Cannot pay', {}); const old = add(p, 'No help card', {})
+  findings.setFix(old, { result: 'opened', summary: 'Shows a card.', prs: [{ state: 'merged' }] } as never)
+  const { sources, text } = sourcesFor(p)
+  assert.ok(!sources.some(s => s.ref === `F${old}`)); assert.match(text, /Fixed since[^]*- No help card\. Shows a card\./)
+})
+test('a quote that was escaped twice reads as a quote', () => {
+  assert.deepEqual(plainQuotes({ why: 'It said \\"Hi\\"', n: 1, list: ['\\"a\\"'], none: null }), { why: 'It said "Hi"', n: 1, list: ['"a"'], none: null })
 })
 test('at the weekly limit a review asks once, and your yes covers the rest of it', async () => {
   const p = make(); analysed(p); analysed(p, 'ux', { verdict: 'partly fits', headline: 'h', needs: [] })

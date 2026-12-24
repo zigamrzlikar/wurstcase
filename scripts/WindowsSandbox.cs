@@ -85,7 +85,9 @@ public static class WindowsSandbox {
 
         var runtime = Environment.GetEnvironmentVariable("WC_RUNTIME");
         Environment.SetEnvironmentVariable("PATH", runtime + ";" + Environment.SystemDirectory);
-        Environment.SetEnvironmentVariable("NODE_OPTIONS", "--preserve-symlinks --preserve-symlinks-main --require=\"" + Path.Combine(runtime, "paths.cjs").Replace('\\', '/') + "\"");
+        // Node's test runner starts a process per file and talks to it through a named pipe.
+        // An AppContainer cannot open that pipe and Node waits forever, so tests share one process.
+        Environment.SetEnvironmentVariable("NODE_OPTIONS", "--test-isolation=none --preserve-symlinks --preserve-symlinks-main --require=\"" + Path.Combine(runtime, "paths.cjs").Replace('\\', '/') + "\"");
         Environment.SetEnvironmentVariable("npm_config_offline", "true");
         var caps = new Capabilities { sid = sid };
         var capabilities = Marshal.AllocHGlobal(Marshal.SizeOf(caps));

@@ -15,6 +15,7 @@ import { mergeAll, mergeSame } from './merge.ts'
 import { planWaits } from './plan.ts'
 import { approve, build } from './propose.ts'
 import { save } from './items.ts'
+import { choose as chooseRival, MOST_KEPT, readRival } from './rivals.ts'
 import { coreOf, isEarly, PHASES } from './early.ts'
 import { canSkip, choose, dropCourse, goOn, hintOf, readiness, sayStep, SCREEN_RULES, screensDir, showAnyway, skipPart, startReview, stopReview } from './direction.ts'
 import { bundleFor, detectDev, discover, findRepos, repoKey } from './discover.ts'
@@ -245,6 +246,13 @@ const routes: [string, RegExp, Handler][] = [
     return { ...overview(p), outputs: Object.fromEntries(KINDS.filter(k => k !== 'persona').map(k => [k, runs.latest(id, k, { status: 'done' })])), personaOutputs: [...p.config.personas.map(x => x.id), ...guestsOf(p).map(g => g.who.id)].map(personaId => runs.latest(id, 'persona', { personaId, status: 'done' })).filter(Boolean), findings: withWork(findings.forProject(id)), complaints: pains.forProject(id), top: topFive(findings.forProject(id)).map(f => f.id), runs: listed(runs.forProject(id)), askOutputs: Object.fromEntries((p.config.workflow ?? suggested(p).workflow).steps.filter(s => ofStep(s) && s.type !== 'decide').map(s => [s.id, runs.latest(id, s.type === 'job' ? s.kind! : 'ask', { step: s.id, status: 'done' })])) }
   }],
   ['PATCH', /^\/api\/projects\/([\w-]+)$/, ([id], b) => { found(projects.get(id), 'The project'); const config = cleanConfig(b.config); if (config.devRepo && !found(projects.get(id), 'The project').repos.some(r => r.path === config.devRepo)) throw new Bad('The command must run in one of the project\'s repositories'); const now = projects.update(id, { name: typeof b.name === 'string' && b.name.trim() ? b.name.trim() : undefined, paused: typeof b.paused === 'boolean' ? b.paused : undefined, config })!; if (config.phase && !isEarly(runs.latest(id, 'analyse', { status: 'done' })?.output, config.phase)) findings.bringAllBack(id); return now }],
+  ['POST', /^\/api\/projects\/([\w-]+)\/rivals$/, ([id], b) => {
+    const p = found(projects.get(id), 'The project'), r = readRival(b), say = b.say === 'in' || b.say === 'out' ? b.say : null
+    if (!r) throw new Bad('Type the name or the address of a product')
+    const rivals = chooseRival(p.config.rivals, r, say)
+    if (say === 'in' && rivals.filter(x => x.say === 'in').length > MOST_KEPT) throw new Bad(`One run compares at most ${MOST_KEPT} products that you chose. Take one out first.`)
+    return projects.update(id, { config: { rivals } })
+  }],
   ['DELETE', /^\/api\/projects\/([\w-]+)$/, ([id]) => { cancelProject(id); projects.remove(id); return { ok: true } }],
   ['POST', /^\/api\/projects\/([\w-]+)\/run$/, ([id], b) => {
     const p = found(projects.get(id), 'The project')

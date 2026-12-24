@@ -157,9 +157,11 @@ Open **Edit** on a project. Drag from the dot on a step to another step, or drop
 | Analyse | A comparison of the idea with the code, including features, risks, readiness and suggested personas. |
 | Document | A project overview, optionally saved to your notes. |
 | Launch plan | Phases and tasks, optionally saved to your notes. For an early product you get a build plan. |
-| Competitors | A web comparison with links to sources. |
+| Competitors | A web comparison with links to sources, and a view of how it found each product. |
 
 You can repeat a step with different instructions, personas, effort or cost limits. Many steps offer their own presets. A custom step can ask the agent to read the code or research a question online.
+
+**How it found them** on the Competitors step shows the last research as a workflow: what it started from, the searches it made, the products it considered and why it compared or left out each one. **Keep** puts a product in every later run and **Reject** leaves it out. You can add one yourself by name or address. Later steps stop using a rejected product at once. The comparison itself changes with the next run. Research from before this view has only its searches and pages, so the reasons are marked as not recorded.
 
 **Decisions** can use a number, an agent's judgement or your answer. For example, check for new commits before repeating an analysis. You can limit how often a branch loops back, skip recent work or use **Sort by type** to run several branches. A failed step waits for **Continue** unless you've told it to carry on.
 

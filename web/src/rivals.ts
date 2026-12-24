@@ -2,20 +2,20 @@
 import { useEffect, useState } from 'react'
 import { api, type Detail, type Overview, type Run } from './api.ts'
 
-export interface Rival { /** Its place in the report, which is also its address. */ i: number; name: string; workaround: boolean; price: string; weak: string; /** What it has that this product lacks or only half has. */ ahead: string[] }
+export interface Rival { /** Its place in the report, which is also its address. */ i: number; name: string; url?: string; workaround: boolean; price: string; weak: string; /** What it has that this product lacks or only half has. */ ahead: string[] }
 export interface Field { rivals: Rival[]; /** The research noted which rival has what. */ known: boolean; expected: number; yes: number; partly: number; no: number; lacking: { feature: string; have: 'partly' | 'no'; by: number }[]; advantage: string }
 
 export const same = (a: string, b: string) => { const p = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, ''); return p(a) === p(b) || p(a).startsWith(p(b)) || p(b).startsWith(p(a)) }
 const AROUND = /^(?:usual )?workaround:\s*|\s*\((?:the )?(?:usual )?workaround\)$/i
-/** Reports write the usual workaround into the name. Here it is a label of its own. */
-export const nameFor = (name: string) => { const n = name.replace(AROUND, ''); return { name: n[0].toUpperCase() + n.slice(1), workaround: n !== name } }
+/** Reports write the usual workaround into the name. Here it is a label of its own. An address keeps its small letters. */
+export const nameFor = (name: string) => { const n = name.replace(AROUND, ''); return { name: /^[^\s/]+\.[a-z]{2,}(\/|$)/.test(n) ? n : n[0].toUpperCase() + n.slice(1), workaround: n !== name } }
 
 export function fieldOf(names: string[], o: any): Field {
   const stakes: any[] = o?.tableStakes ?? [], known = stakes.some(t => t.rivals), n = (k: string) => stakes.filter(t => t.have === k).length
   const has = (t: any, name: string) => !!t.rivals?.some((r: string) => same(r, name)), lacks = stakes.filter(t => t.have !== 'yes')
   const all: any[] = o?.competitors ?? names.map(name => ({ name }))
   return {
-    rivals: all.map((c, i) => ({ i, ...nameFor(c.name), price: !c.pricing ? '' : /^not found/i.test(c.pricing) ? 'Price not found' : c.pricing.replace(/^(?:Comparison table|From a search summary[^:]*): /, '').split(/\. (?=[A-Z0-9$€])/)[0].replace(/\.$/, ''), weak: c.weaknesses?.[0] ?? '', ahead: lacks.filter(t => has(t, c.name)).map(t => t.feature) }))
+    rivals: all.map((c, i) => ({ i, ...nameFor(c.name), url: c.url, price: !c.pricing ? '' : /^not found/i.test(c.pricing) ? 'Price not found' : c.pricing.replace(/^(?:Comparison table|From a search summary[^:]*): /, '').split(/\. (?=[A-Z0-9$€])/)[0].replace(/\.$/, ''), weak: c.weaknesses?.[0] ?? '', ahead: lacks.filter(t => has(t, c.name)).map(t => t.feature) }))
       .sort((a, b) => b.ahead.length - a.ahead.length || Number(a.workaround) - Number(b.workaround) || a.i - b.i),
     known, expected: stakes.length, yes: n('yes'), partly: n('partly'), no: n('no'), advantage: o?.advantage ?? '',
     lacking: lacks.map(t => ({ feature: t.feature, have: t.have, by: all.filter(c => has(t, c.name)).length })).sort((a, b) => b.by - a.by || Number(a.have === 'partly') - Number(b.have === 'partly')),

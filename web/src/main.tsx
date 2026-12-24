@@ -9,6 +9,7 @@ import { Build } from './Build.tsx'
 import { SettingsNow } from './Crew.tsx'
 import { DirectionPage, needsYou } from './Direction.tsx'
 import { Flow } from './Flow.tsx'
+import { Found, FoundPanel } from './Found.tsx'
 import { Face, Logo } from './brand.tsx'
 import { Icon, iconOf } from './Icon.tsx'
 import { AskToNotify } from './Notify.tsx'
@@ -81,11 +82,16 @@ function Dock({ s, p, bench }: { s: State; p?: Overview; bench?: Workbench }) {
 }
 
 /** One project: its workflow as nodes, and beside it the step you opened. */
-function ProjectPage({ s, p, view, tab, past }: { s: State; p: Overview; view?: string; tab?: string; past?: number }) {
+function ProjectPage({ s, p, view, tab, at }: { s: State; p: Overview; view?: string; tab?: string; /** A past run, or a part of how the competitors were found. */ at?: string }) {
+  const past = Number(at) || undefined, how = tab === 'how' && !!view && (view === 'competitors' || p.workflow.steps.some(x => x.id === view && x.kind === 'competitors'))
   const bench = useWorkbench(p, s.settings.connections, s.settings.feeds), [wide, setWide] = useState(false), [w, setW] = useState(innerWidth)
   useEffect(() => { const f = () => setW(innerWidth); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [])
   useEffect(() => { const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === 'z' && bench.undo && !(e.target as HTMLElement).closest('input,textarea,select,dialog')) { e.preventDefault(); bench.undo() } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [bench.undo])
   const width = wide ? Math.min(1080, w - 120) : Math.min(620, w * 0.46), one = useMemo(() => [p], [p])
+  if (how) return <main className={`canvas ${at ? 'with-panel' : ''}`} style={{ '--panel': at ? `${width}px` : '0px' } as CSSProperties}>
+    <div className="flow"><Found p={p} view={view} at={at} panel={at ? width : 0} /></div>
+    {at && <aside className="panel float" style={{ width }} aria-label="Details"><FoundPanel p={p} view={view} at={at} /></aside>}
+  </main>
   return <main className={`canvas ${view ? 'with-panel' : ''}`} style={{ '--panel': view ? `${width}px` : '0px' } as CSSProperties}>
     <div className="flow"><Flow key={p.id} projects={one} expanded selected={view} panel={view ? width : 0} edit={bench.canvas} move={bench.move} presets={bench.presets} addSource={bench.addSource} /></div>
     {!(view && wide) && <Dock s={s} p={p} bench={bench} />}
@@ -99,7 +105,7 @@ function App() {
   const { data: s, error } = useLive<State>('/state')
   const online = useOnline()
   useEffect(listen, [])
-  useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape' && page === 'p' && view && !(e.target as HTMLElement).closest('input,textarea,select,dialog')) go(`/p/${id}`) }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [page, id, view])
+  useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape' && page === 'p' && view && !(e.target as HTMLElement).closest('input,textarea,select,dialog')) go(part === 'how' ? `/p/${id}/${view}${past ? '/how' : ''}` : `/p/${id}`) }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [page, id, view, part, past])
   const project = page === 'p' ? s?.projects.find(p => p.id === id) : undefined
   const fresh = s?.projects.reduce((n, p) => n + p.counts.new, 0) ?? 0, running = s?.active.filter(r => r.status === 'running').length ?? 0, votes = s?.projects.reduce((n, p) => n + p.votes.filter(v => v.status !== 'making').length, 0) ?? 0
   const courses = s?.projects.filter(p => needsYou(p.course)).length ?? 0
@@ -120,7 +126,7 @@ function App() {
     {(!online || s?.hold) && <p className="notice float" role="status">{!online ? 'The factory has stopped. Start it with npm start and this page reconnects.' : <>{s!.hold}<a className="button small" href="#/settings/limits">Change the limit</a></>}</p>}
     {!s ? <main className="page">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</main>
       : page === 'setup' || (page === '' && !s.settings.ready && !s.projects.length) ? <SetupPage s={s} /> : page === 'enrol' ? <Enrol s={s} /> : page === 'settings' ? <SettingsPage s={s} at={id} /> : page === 'findings' ? <Inbox s={s} project={id} id={Number(view) || undefined} /> : page === 'backlog' ? <Backlog s={s} project={id} /> : page === 'direction' ? <DirectionPage s={s} id={id} /> : page === 'build' ? <Build s={s} project={id} /> : page === 'activity' ? <ActivityPage s={s} /> : page === 'votes' || page === 'vote' ? <Votes s={s} id={page === 'vote' ? Number(id) || undefined : undefined} />
-      : page === 'p' ? project ? <ProjectPage key={project.id} s={s} p={project} view={view} tab={part} past={Number(past) || undefined} /> : <main className="page"><Empty><p>This project is not enrolled.</p><a className="button" href="#/">See all projects</a></Empty></main>
+      : page === 'p' ? project ? <ProjectPage key={project.id} s={s} p={project} view={view} tab={part} at={past} /> : <main className="page"><Empty><p>This project is not enrolled.</p><a className="button" href="#/">See all projects</a></Empty></main>
       : s.projects.length ? <main className="canvas">{page === 'map' ? <div className="flow"><Flow key={s.projects.length} projects={s.projects} /></div> : <Projects s={s} />}{(page === 'map' || s.projects.some(p => asksOf(p).length > 0)) && <Dock s={s} />}</main>
       : <main className="page narrow"><Empty><h1>No projects yet</h1><p>Enrol one and the factory indexes, analyses and documents it, writes a launch plan and sends the first personas.</p><a className="button primary" href="#/enrol">Enrol a project</a></Empty></main>}
   </SettingsNow>

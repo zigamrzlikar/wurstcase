@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, t
 import { Background, BackgroundVariant, BaseEdge, EdgeLabelRenderer, Handle, Position, ReactFlow, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react'
 import { REASONS } from '../../server/guests.ts'
 import { crewText } from '../../server/agents/crew.ts'
+import { sayOf } from '../../server/rivals.ts'
 import { answersOf, HOLDS, ITEMS, LINEAR, ruleText, sides, START } from '../../server/workflow.ts'
 import { ago, go, OUTCOME, span, STATUS, usd, useLive, type Doings, type Feed, type Listed, type Seat, tierName, type Link, type Overview, type Place, type Step } from './api.ts'
 import { Face, Logo, useTint } from './brand.tsx'
@@ -60,18 +61,19 @@ function Visit({ d, of }: { d: Data; of: ReturnType<typeof visitsOf>[number] }) 
   </button>
 }
 /** The people of one step: each has a line of their own, which moves while they are using the product. */
-const HEAD = 30, CARD = 116, PITCH = 132, BRANCH = 42, INDENT = 24
+const HEAD = 30, CARD = 116, PITCH = 132, INDENT = 24
+export const BRANCH = 42
 /** Rivals are shorter, because there are more of them. */
-const RIVAL = 54, RIVALS = 62
-const fanHeight = (n: number, card = CARD, pitch = PITCH) => HEAD + n * pitch - (pitch - card)
-const fanMiddle = (n: number, card = CARD, pitch = PITCH) => (HEAD + fanHeight(n, card, pitch)) / 2
+export const RIVAL = 54, RIVALS = 62
+export const fanHeight = (n: number, card = CARD, pitch = PITCH) => HEAD + n * pitch - (pitch - card)
+export const fanMiddle = (n: number, card = CARD, pitch = PITCH) => (HEAD + fanHeight(n, card, pitch)) / 2
 /** Lines from one point to every card, and from there back together. */
-function Branches({ p, tones, hosts = [], card = CARD, pitch = PITCH }: { p: Overview; tones: Tone[]; /** For somebody who was brought in: the place of who did it, where their line starts. */ hosts?: (number | undefined)[]; card?: number; pitch?: number }) {
+export function Branches({ p, tones, hosts = [], card = CARD, pitch = PITCH, ends }: { /** Nothing follows them, so no lines lead on. */ ends?: boolean; p: Overview; tones: Tone[]; /** For somebody who was brought in: the place of who did it, where their line starts. */ hosts?: (number | undefined)[]; card?: number; pitch?: number }) {
   const tint = useTint(p), n = tones.length, mid = fanMiddle(n, card, pitch), w = 272 + BRANCH * 2
   const lines = tones.flatMap((t, i) => {
     const y = HEAD + i * pitch + card / 2, by = hosts[i]
     return [{ key: `${i}-in`, t, path: by !== undefined ? rounded([[BRANCH + 10, HEAD + by * pitch + card], [BRANCH + 10, y], [BRANCH + INDENT, y]]) : rounded([[0, mid], [BRANCH / 2, mid], [BRANCH / 2, y], [BRANCH, y]]) },
-      { key: `${i}-out`, t: t === 'done' ? t : 'idle' as Tone, path: rounded([[w - BRANCH, y], [w - BRANCH / 2, y], [w - BRANCH / 2, mid], [w, mid]]) }]
+      ...(ends ? [] : [{ key: `${i}-out`, t: t === 'done' ? t : 'idle' as Tone, path: rounded([[w - BRANCH, y], [w - BRANCH / 2, y], [w - BRANCH / 2, mid], [w, mid]]) }])]
   }).sort((a, b) => Number(a.t === 'done') - Number(b.t === 'done') || Number(a.t === 'running') - Number(b.t === 'running'))
   return <svg width={w} height={fanHeight(n, card, pitch)} aria-hidden>{lines.map(l => <g key={l.key} style={l.t === 'done' || l.t === 'running' ? { stroke: tint } : undefined}><path d={l.path} className={`track ${l.t}`} style={l.t === 'done' || l.t === 'running' ? { stroke: tint } : undefined} />{l.t === 'running' && <path d={l.path} className="moving" />}</g>)}</svg>
 }
@@ -89,8 +91,8 @@ function RivalsNode({ d }: { d: Data }) {
   return <div className={`people rivals-fan ${t} ${d.selected === s.id ? 'selected' : ''}`}>
     <Branches p={d.p} tones={f.rivals.map(() => t === 'skipped' ? 'idle' : t)} card={RIVAL} pitch={RIVALS} />
     <button className="people-head" onClick={() => go(`/p/${d.p.id}/${s.id}`)}><b>{s.title}</b><small>{d.loose ? 'Not connected' : t === 'done' && f.expected ? `You match ${f.yes} of ${f.expected} basics` : noteOf(d.p, s)}</small></button>
-    {f.rivals.map(r => <button key={r.i} className={`rival ${d.selected === `rival-${r.i}` ? 'selected' : ''}`} title={r.weak && `Weak at: ${r.weak}`} onClick={() => go(`/p/${d.p.id}/rival-${r.i}`)}>
-      <Mark name={r.name} /><span><b>{r.name}</b><small>{r.workaround ? 'The usual workaround' : r.price}</small></span>{f.known && <em className={r.ahead.length ? '' : 'none'}>{aheadOf(f, r)}</em>}
+    {f.rivals.map(r => <button key={r.i} className={`rival ${d.selected === `rival-${r.i}` ? 'selected' : ''} ${sayOf(d.p.config.rivals, r) === 'out' ? 'out' : ''}`} title={r.weak && `Weak at: ${r.weak}`} onClick={() => go(`/p/${d.p.id}/rival-${r.i}`)}>
+      <Mark name={r.name} /><span><b>{r.name}</b><small>{r.workaround ? 'The usual workaround' : r.price}</small></span>{sayOf(d.p.config.rivals, r) === 'out' ? <em className="none">Rejected</em> : f.known && <em className={r.ahead.length ? '' : 'none'}>{aheadOf(f, r)}</em>}
     </button>)}
   </div>
 }
@@ -181,7 +183,7 @@ function Track({ data }: EdgeProps<Edge<EdgeData>>) {
       {(insert || remove) && <span className={`on-line nopan nodrag ${hot ? 'hot' : ''}`} style={at(mid)}>{insert && <button className="insert" title="Add a step here" aria-label="Add a step here" onClick={insert}><Icon name="plus" size={13} /></button>}{remove && <button className="insert cut" title="Remove this line" aria-label="Remove this line" onClick={remove}><Icon name="close" size={11} /></button>}</span>}
     </EdgeLabelRenderer></g>
 }
-const edgeTypes = { track: Track }
+export const edgeTypes = { track: Track }
 
 const size = (s: Step, p: Overview, expanded: boolean): Omit<Box, 'id'> & { type: Kind } => {
   if (s.type === 'decide') return { type: 'fork', w: 160, h: 98, at: 57, open: true }

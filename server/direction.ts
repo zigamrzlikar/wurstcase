@@ -5,6 +5,8 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { DATA_DIR } from './config.ts'
 import { runAgent } from './agents/index.ts'
+import { git } from './discover.ts'
+import { refresh, sources as reposOf } from './source.ts'
 import { hintFor, nextPart, onlyScreens, PEOPLE, settleView, standings, stillTrue, type Part } from './course.ts'
 import { directions, findings, pains, projects, runs } from './db.ts'
 import { activePersonas, isProven, level } from './evidence.ts'
@@ -37,6 +39,8 @@ export function sourcesFor(p: Project): { sources: Source[]; text: string; unpro
   const ux = latest(p, 'ux'), look = latest(p, 'visual')
   if (ux?.verdict) parts.push(`${add('U1', 'review', 'UX review', at('ux'))}: UX review. ${ux.headline} Needs of its users: ${ux.needs.map((n: any) => `${n.need} (${n.result})`).join('; ')}`)
   if (look?.verdict) parts.push(`${add('U2', 'review', 'Visual design review', at('visual'))}: Visual design review. ${look.headline}`)
+  const fixed = findings.forProject(p.id).filter(f => f.status !== 'dismissed' && !stillTrue(f)).slice(0, 40)
+  if (fixed.length && parts.length) parts.push(`Fixed since. A visit or review above may still describe these, so do not count them against the product, and do not call them unknown:\n${fixed.map(f => `- ${f.title}${f.fix?.summary ? `. ${f.fix.summary}` : ''}`).join('\n')}`)
   return { sources, text: parts.join('\n\n'), unproven: all.filter(f => !isOutside(f) && ['unchecked', 'guess'].includes(level(f)) && !f.core).length }
 }
 
@@ -60,6 +64,11 @@ export function startReview(p: Project, people?: unknown): Direction {
   if (!who.length) throw new Error('Personas are created by the analysis. Run it first.')
   return go(directions.insert({ projectId: p.id, status: 'working', people: who.map(x => x.id), device: who.filter(x => x.device === 'mobile').length * 2 >= who.length ? 'mobile' : 'desktop', anyway: false, sources: [], unproven: 0, view: null, task: '', ways: [], trials: [], favourite: null, doubt: null, chosen: null, dropped: false, steps: null, moved: null, error: null, createdAt: Date.now(), finishedAt: null }))
 }
+
+/** Agents sometimes escape a quote twice, which would show a backslash on the page. */
+export const plainQuotes = <T,>(x: T): T => typeof x === 'string' ? x.replace(/\\+"/g, '"') as T : Array.isArray(x) ? x.map(plainQuotes) as T
+  : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, plainQuotes(v)])) as T : x
+const ask = async (o: Parameters<typeof runAgent<any>>[0]) => { const r = await runAgent<any>(o); return { ...r, output: plainQuotes(r.output) } }
 
 const jobOf = (id: number) => runs.active().find(r => r.kind === 'direction' && r.params.review === id)
 /** Starts the next part, or hands the review to you. */
@@ -153,9 +162,11 @@ export async function direction(c: Ctx): Promise<StageResult> {
 }
 
 async function judge(c: Ctx, d: Direction): Promise<number> {
+  if (c.project.config.source === 'remote') { c.log('step', 'Getting the newest code from GitHub'); await refresh(c.project, c.signal) }
+  const code = reposOf(c.project).flatMap(r => { const [commit, at] = git(r.path, 'log', '-1', '--format=%h %ct').split(' '); return at ? [{ name: r.name, commit, at: Number(at) * 1000 }] : [] })
   const { sources, text, unproven } = sourcesFor(c.project), CLUES = list(obj({ ref: { type: 'string', description: 'The name of the evidence, such as F12 or C-slow-replies' }, says: { type: 'string', description: 'What it says about this claim, in one sentence' } }), 6)
   c.log('step', `Weighing ${sources.length} pieces of evidence. ${unproven} unproven findings are left out`)
-  const { output, cost } = await runAgent<any>({
+  const { output, cost } = await ask({
     ...reader(c), tools: ['Read', 'Grep', 'Glob'], system: ofUs,
     schema: obj({
       claims: { ...list(obj({
@@ -186,7 +197,7 @@ Evidence:
 
 ${text || 'None yet.'}`,
   })
-  keep(d.id, x => { x.sources = sources; x.unproven = unproven; x.view = settleView(output, sources) })
+  keep(d.id, x => { x.sources = sources; x.unproven = unproven; x.code = code; x.view = settleView(output, sources) })
   return cost
 }
 
@@ -194,7 +205,7 @@ const viewText = (d: Direction) => JSON.stringify({ verdict: d.view!.call, headl
 
 async function ways(c: Ctx, d: Direction): Promise<number> {
   const who = d.people.flatMap(id => personaOf(c.project, id) ?? [])
-  const { output, cost } = await runAgent<any>({
+  const { output, cost } = await ask({
     ...reader(c), tools: ['Read', 'Grep', 'Glob'], system: ofUs,
     schema: obj({
       task: { type: 'string', description: 'The one thing people come to do, as a task somebody can try from the first screen to the result, in one or two sentences. The same for every direction and for today\'s product, and without hinting at any of them' },
@@ -281,7 +292,7 @@ async function tryIt(c: Ctx, d: Direction, part: { who: string; on: Trial['on'] 
     if (!open) { record({ results: [], prefers: null, why: '', skipped: 'This product has no web page to open' }); return 0 }
     try {
       c.log('step', `${who.name} tries the task in today's product`)
-      const { output, cost } = await runAgent<any>({
+      const { output, cost } = await ask({
         cwd: emptyDir(), tools: [], signal: c.signal, onEvent: (type, text) => c.log(type, open.hide(text)), mcp: browserFor(c, open, d.device), system: PLAYER, schema: obj(WENT),
         prompt: `${play(who)}\n\nYour task: ${d.task}\n\nOpen / in the browser and do it. Take a screenshot where you get stuck and at the end. Stop when it is done, when you would give up, or after about 25 actions.\n${loginText(open)}${open.account ? 'Never write the password in your report.' : ''}\n${ground(c, open)}`,
       })
@@ -295,7 +306,7 @@ async function tryIt(c: Ctx, d: Direction, part: { who: string; on: Trial['on'] 
   try {
     c.log('step', `${who.name} tries the task in ${order.length} drawn versions`)
     const open: Open = { visit: { url: site.url, origins: [], stop: site.stop }, hide: s => s, writes: false }
-    const { output, cost } = await runAgent<any>({
+    const { output, cost } = await ask({
       cwd: emptyDir(), tools: [], signal: c.signal, onEvent: c.log, mcp: browserFor(c, open, d.device), system: PLAYER,
       schema: obj({ versions: { ...list(obj({ version: oneOf(...letters), ...WENT }), order.length), minItems: order.length }, prefers: { ...oneOf(...letters, ...(today ? ['today'] : []), 'none'), description: 'The one you would really use. "none" if none of them is worth your time' }, why: { type: 'string', description: 'Why that one, in your own words, 1 to 3 sentences' } }),
       prompt: `${play(who)}
@@ -329,7 +340,7 @@ export const titleOf = (d: Pick<Direction, 'ways'>, way: number) => way ? d.ways
 async function argue(c: Ctx, d: Direction): Promise<number> {
   const first = standings(d)[0]?.way ?? d.ways[0].id
   c.log('step', `Arguing against ${titleOf(d, first)}`)
-  const { output, cost } = await runAgent<any>({
+  const { output, cost } = await ask({
     ...reader(c), tools: ['Read', 'Grep', 'Glob'],
     system: `Your job is to keep a solo founder from a costly mistake. You did not take part in the work you are shown and owe it nothing. You make the strongest honest case against its favourite.\n${VOICE}`,
     schema: obj({
@@ -369,7 +380,7 @@ ${sourcesFor(c.project).text}`,
 
 async function split(c: Ctx, d: Direction): Promise<number> {
   const w = d.ways.find(x => x.id === d.chosen)!, open = findings.forProject(c.project.id).filter(f => f.status !== 'dismissed' && !f.linearDone && f.kind !== 'launch' && !f.fix?.prs.some(p => p.state !== 'closed'))
-  const { output, cost } = await runAgent<any>({
+  const { output, cost } = await ask({
     ...reader(c), tools: ['Read', 'Grep', 'Glob'],
     system: `You turn a decision about a product into work, for a solo founder. You plan small steps that each leave a product that works.\n${VOICE}`,
     schema: obj({

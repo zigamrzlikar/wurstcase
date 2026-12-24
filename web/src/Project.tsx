@@ -73,10 +73,10 @@ const REPORT: Partial<Record<RunKind, (o: any, d: Detail) => React.ReactNode>> =
 }
 const COMPLAINT: Record<string, string> = { 'handled well': 'working', 'same problem': 'stub' }
 const BASIS: Record<string, string> = { stated: 'The idea says so', started: 'Begun in the code', expected: 'People expect it from a product like this' }
-function Report({ d, run, tab }: { d: Detail; run: Run; tab?: string }) {
+function Report({ d, run, tab, how }: { d: Detail; run: Run; tab?: string; how?: string }) {
   if (!run.output) return <Empty>This job left no report.</Empty>
   if (run.kind === 'persona') return <Visit d={d} run={run} />
-  if (run.kind === 'competitors') return tab === 'rivals' ? <Rivals o={run.output} /> : <Standing o={run.output} d={d} />
+  if (run.kind === 'competitors') return tab === 'rivals' ? <Rivals o={run.output} d={d} how={how} /> : <Standing o={run.output} d={d} />
   if (run.kind === 'visual' || run.kind === 'ux') return tab === 'brief' ? <BriefTab b={run.output.brief} /> : run.kind === 'visual' ? <Look d={d} run={run} /> : <Experience d={d} run={run} />
   const mine = run.kind === 'ask' || run.kind === 'analyse' ? d.findings.filter(f => f.runId === run.id) : []
   return <>{REPORT[run.kind]?.(run.output, d)}{mine.length > 0 && <Section title={`Found ${mine.length} thing${mine.length === 1 ? '' : 's'}`}><FindingLines findings={mine} /></Section>}</>
@@ -310,7 +310,7 @@ export function Panel({ p, view, tab: asked, past, bench, wide, setWide }: { p: 
   const tabs: [string, string][] = view === 'project' ? [['report', 'Overview'], ['workflow', 'Workflow'], ['personas', 'Personas'], ['settings', 'Settings']]
     : persona ? [['report', 'Visit'], ['person', 'Person'], ['history', 'Past visits']]
     : step?.type === 'decide' || step?.type === 'wait' ? [['report', step.type === 'wait' ? 'Waiting' : 'Decision'], ['step', 'Set up']]
-    : step ? [['report', (kind === 'vote' || ITEMS.has(kind!)) ? 'This time' : kind === 'persona' ? 'Who went' : kind === 'competitors' ? 'Where you stand' : 'Report'], ...(kind === 'competitors' ? [['rivals', 'Rivals'] as [string, string]] : []), ...(kind === 'visual' || kind === 'ux' ? [['brief', 'What it needs'] as [string, string]] : []), ['history', 'History'], ...(mine ? [['step', 'Set up'] as [string, string]] : [])] : []
+    : step ? [['report', (kind === 'vote' || ITEMS.has(kind!)) ? 'This time' : kind === 'persona' ? 'Who went' : kind === 'competitors' ? 'Where you stand' : 'Report'], ...(kind === 'competitors' ? [['rivals', 'Rivals'] as [string, string], ['how', 'How it found them'] as [string, string]] : []), ...(kind === 'visual' || kind === 'ux' ? [['brief', 'What it needs'] as [string, string]] : []), ['history', 'History'], ...(mine ? [['step', 'Set up'] as [string, string]] : [])] : []
   const tab = tabs.some(t => t[0] === asked) ? asked! : bench.on && mine ? 'step' : 'report'
   const order = stops(p, field), at = order.indexOf(view), title = persona?.name ?? rival?.name ?? (job ? seat?.title ?? jobRun?.about ?? `Job ${job}` : undefined) ?? step?.title ?? ({ project: p.name, findings: 'Findings', linear: 'Linear', '+backlog': 'Backlog' } as Record<string, string>)[view] ?? 'Not found'
   const sub = job ? LABEL[(seat?.kind ?? jobRun?.kind ?? 'fix') as RunKind] : persona ? persona.role : rival ? rival.workaround ? 'The usual workaround' : 'Competitor' : step ? step.type === 'decide' ? 'Decision' : noteOf(p, step) : view === 'project' ? p.stage ?? '' : ''
@@ -333,7 +333,7 @@ export function Panel({ p, view, tab: asked, past, bench, wide, setWide }: { p: 
     : step?.kind === 'persona' ? <People d={d} s={mine ? step : undefined} />
     : step && (kind === 'vote' || ITEMS.has(kind!)) ? <Worked d={d} s={step} />
     : job ? <Job key={job} d={d} id={job} />
-    : step || persona ? <><Now run={last} />{last?.startedAt && <OpenById key={last.id} id={last.id} />}{report ? <>{last && last.id !== report.id && <p className="muted">Below is the last finished report, from {ago(report.finishedAt)}.</p>}<Report d={d} run={report} tab={tab} /></> : !last && <Empty>{guest ? `${guest.host} asked for ${guest.who.name}, who did not come. The weekly Claude limit was reached.` : persona ? `${persona.name.split(' ')[0]} has not been sent yet.` : step?.type === 'ask' ? step.note : JOBS[kind!]?.hint}</Empty>}</>
+    : step || persona ? <><Now run={last} />{last?.startedAt && <OpenById key={last.id} id={last.id} />}{report ? <>{last && last.id !== report.id && <p className="muted">Below is the last finished report, from {ago(report.finishedAt)}.</p>}<Report d={d} run={report} tab={tab} how={kind === 'competitors' ? `${base}/how` : undefined} /></> : !last && <Empty>{guest ? `${guest.host} asked for ${guest.who.name}, who did not come. The weekly Claude limit was reached.` : persona ? `${persona.name.split(' ')[0]} has not been sent yet.` : step?.type === 'ask' ? step.note : JOBS[kind!]?.hint}</Empty>}</>
     : <Empty>There is nothing at this address.</Empty>
   return <>
     <header className="panel-head">

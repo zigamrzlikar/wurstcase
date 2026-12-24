@@ -109,12 +109,16 @@ export interface ProjectConfig {
   directionLater: number
   /** Days between automatic runs. 0 turns a job off. */
   schedule: { refresh: number; persona: number; competitors: number; complaints: number }
+  /** Similar products you want in every comparison, or in none. */
+  rivals: RivalChoice[]
   personas: Persona[]
   /** Your own workflow, or null to use the one suggested for this project. */
   workflow: Workflow | null
   /** Where you put the steps, or null to have them arranged. Moving them does not make the workflow your own. */
   places: Record<string, Place> | null
 }
+
+export interface RivalChoice { name: string; url: string; say: 'in' | 'out'; at: number }
 
 export interface Project { id: string; name: string; repos: Repo[]; config: ProjectConfig; paused: boolean; createdAt: number }
 
@@ -241,7 +245,7 @@ export interface Direction {
   id: number; projectId: string
   /** held: the weekly limit is reached, so it asks before it goes on. open: it waits for your choice. */
   status: 'working' | 'held' | 'stuck' | 'open' | 'chosen' | 'stopped'
-  people: string[]; device: 'desktop' | 'mobile'; /** You want to see alternatives whatever the verdict. */ anyway: boolean; /** You said that this review may go past the weekly limit. */ past?: boolean
+  people: string[]; device: 'desktop' | 'mobile'; /** You want to see alternatives whatever the verdict. */ anyway: boolean; /** You said that this review may go past the weekly limit. */ past?: boolean; /** The version of the code it read, one for each repository. */ code?: { name: string; commit: string; at: number }[]
   sources: Source[]; /** Findings that nobody had checked, so they were left out. */ unproven: number
   view: View | null; task: string; ways: Way[]; trials: Trial[]; favourite: number | null; doubt: Doubt | null
   chosen: number | null; dropped: boolean; steps: Stride[] | null; /** How many findings moved up, and how many were set aside. */ moved: { serves: number; off: number } | null

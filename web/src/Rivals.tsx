@@ -1,7 +1,8 @@
-import type { Detail } from './api.ts'
+import { go, type Detail } from './api.ts'
+import { AddRival, RivalActs } from './Choice.tsx'
 import { Icon } from './Icon.tsx'
 import { nameFor, same, type Field } from './rivals.ts'
-import { Facts, FindingLines, Lead, More, Points, Section, Sites } from './ui.tsx'
+import { Facts, FindingLines, Lead, More, Note, Points, Section, Sites } from './ui.tsx'
 
 const HAVE = { yes: ['Have it', 'check'], partly: ['Partly', 'part'], no: ['Missing', 'close'] } as const
 export const Mark = ({ name }: { name: string }) => <span className="rival-mark" aria-hidden>{name[0]}</span>
@@ -26,14 +27,15 @@ export function Standing({ o, d }: { o: any; d: Detail }) {
 }
 
 /** The rivals next to each other. Every row lines up, so you read across. */
-export function Rivals({ o }: { o: any }) {
-  return <><div className="rivals">{o.competitors.map((c: any) => <article key={c.name}>
+export function Rivals({ o, d, how }: { o: any; d: Detail; /** Where the way they were found is drawn. Only for the newest report. */ how?: string }) {
+  return <>{how && <><Note icon="decide" action={<button className="small" onClick={() => go(how)}>Show how</button>}>See the searches, the products considered and why each was picked.</Note><AddRival p={d} /></>}<div className="rivals">{o.competitors.map((c: any) => <article key={c.name}>
     <header><Mark name={c.name} /><div><h3>{c.name}</h3><p>{c.summary}</p></div></header>
     <div><small>For</small><p>{c.audience}</p></div>
     <div><small>Price</small><p>{c.pricing}</p></div>
     <div className="good"><small>Good at</small><ul>{c.strengths.map((s: string) => <li key={s}>{s}</li>)}</ul></div>
     <div className="weak"><small>Weak at</small><ul>{c.weaknesses.map((s: string) => <li key={s}>{s}</li>)}</ul></div>
     <div><small>Sources</small><Sites urls={[c.url, ...c.sources]} /></div>
+    <div><small>Your choice</small><RivalActs p={d} r={c} /></div>
   </article>)}</div></>
 }
 
@@ -43,6 +45,7 @@ export function RivalPage({ o, d, i, field }: { o: any; d: Detail; i: number; fi
   if (!c || !r) return <p className="muted">The newest research no longer lists this rival.</p>
   const rows = [...o.tableStakes].filter((t: any) => t.rivals?.some((x: string) => same(x, c.name))).sort((a: any, b: any) => ['no', 'partly', 'yes'].indexOf(a.have) - ['no', 'partly', 'yes'].indexOf(b.have))
   return <>
+    <RivalActs p={d} r={c} />
     <Lead>{c.summary}</Lead>
     <Facts rows={[['For', c.audience], ['Price', c.pricing]]} />
     {rows.length > 0 && <Section title={r.ahead.length ? `Ahead of ${d.name} on ${r.ahead.length}` : `Not ahead of ${d.name}`}><ul className="rows">{rows.map((t: any) => <li key={t.feature}><span>{t.feature}</span><span className={`have ${t.have}`}><Icon name={HAVE[t.have as keyof typeof HAVE][1]} size={13} />{{ yes: 'You have it too', partly: 'You have it partly', no: 'You lack it' }[t.have as 'yes']}</span></li>)}</ul></Section>}
