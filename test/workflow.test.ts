@@ -1,19 +1,16 @@
-import { tmp } from './setup.ts'
+import { fakeCli, tmp } from './setup.ts'
 import assert from 'node:assert/strict'
-import { chmodSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Project, Step, Workflow } from '../server/types.ts'
 
 /** Stands in for Claude: answers every job at once, and notes what it was asked. */
-const fake = join(tmp, 'claude'), asked = join(tmp, 'asked.txt')
-writeFileSync(fake, `#!${process.execPath}
+const asked = join(tmp, 'asked.txt')
+fakeCli('CLAUDE', `
 const fs=require('fs');let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{fs.appendFileSync(${JSON.stringify(asked)},s+'\\n=====\\n')
 if(s.includes('PLEASE FAIL')){console.log(JSON.stringify({type:'result',errors:['It broke']}));return}
 const out=s.startsWith('Decide for')?{answer:'Polish',reason:'Because'}:{headline:'Fine',report:'# Fine',findings:s.includes('REPORT ONE')?[{kind:'bug',title:'Fix '+Date.now()+Math.random(),detail:'d',evidence:'e',suggestion:'s',severity:'high',effort:'S'}]:[]}
 console.log(JSON.stringify({type:'result',structured_output:out,total_cost_usd:0.01}))})`)
-chmodSync(fake, 0o755)
-process.env.FACTORY_CLAUDE = fake
 
 const { defaultConfig, findings, flows, projects, runs } = await import('../server/db.ts')
 const { answer, cancelFlow, retryFlow, runStep, startFlow } = await import('../server/flows.ts')

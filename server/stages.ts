@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { account } from './testbeds/copy.ts'
 import { testbedFor, tierFor, type Visit } from './testbeds/index.ts'
-import { isAbsolute, join, normalize } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { DATA_DIR, program } from './config.ts'
 import { findings, pains, projects, runs, type NewFinding } from './db.ts'
 import { isProven, isQuoteFrom, VERDICTS } from './evidence.ts'
@@ -572,11 +572,29 @@ ${caution(...proven)}`,
   }
 }
 
+const inside = (root: string, file: string) => {
+  const path = relative(root, file)
+  return !!path && !isAbsolute(path) && path !== '..' && !path.startsWith('..' + sep)
+}
+
+/** Accept a path relative to the repo, prefixed with its name, or absolute within it. */
+function codeFile(path: string, folders: string[]): boolean {
+  if (!path) return false
+  return folders.some(root => {
+    const files = isAbsolute(path) ? [path] : [resolve(root, path), resolve(dirname(root), path)]
+    return files.some(file => {
+      if (!inside(root, file)) return false
+      try { return statSync(file).isFile() && inside(realpathSync(root), realpathSync(file)) } catch { return false }
+    })
+  })
+}
+
 /** The checker has to show its work: a confirmation without steps or a real file is not one. */
 export function judge(v: any, id: number, folders: string[], known: (id: number) => boolean) {
   const out = { steps: '', saw: 'The checker gave no answer for this one.', code: '', severity: undefined, title: undefined, detail: undefined, complaint: undefined, ...v, verdict: (v?.verdict ?? 'unclear') as Verdict, duplicateOf: null as number | null }
-  const path = normalize(out.code.trim().replace(/^`|`$/g, '').split(/[\s,;]/)[0].replace(/(:\d+(-\d+)?|#L\d+.*)$/, ''))
-  const real = path !== '.' && folders.some(f => isAbsolute(path) ? path.startsWith(`${f}/`) && existsSync(path) : !path.startsWith('..') && (existsSync(join(f, path)) || existsSync(join(f, '..', path)) && path.startsWith(`${f.split('/').pop()}/`)))
+  const path = out.code.trim().replace(/(?::\d+|#L\d+).*$/, '').replace(/^`|`$/g, '')
+  const first = path.split(/[\s,;]/)[0]
+  const real = codeFile(path, folders) || (first !== path && codeFile(first, folders))
   if (!real) out.code = ''
   if (out.verdict === 'confirmed' && !out.steps.trim() && !real) out.verdict = 'unclear'
   if (out.verdict === 'duplicate') { if (v.duplicateOf && v.duplicateOf !== id && known(v.duplicateOf)) out.duplicateOf = v.duplicateOf; else out.verdict = 'unclear' }

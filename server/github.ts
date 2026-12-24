@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { DATA_DIR } from './config.ts'
+import { DATA_DIR, executable, githubCli, locate } from './config.ts'
 import { findings, runs } from './db.ts'
 import { git } from './discover.ts'
 import { newestBranch } from './source.ts'
@@ -11,7 +11,11 @@ import type { Finding, Project, PullRequest, Repo, Retest } from './types.ts'
 
 const exec = promisify(execFile)
 const quiet = () => ({ ...gitEnv(), GH_PROMPT_DISABLED: '1' })
-const run = async (program: string, args: string[], cwd: string, signal?: AbortSignal) => (await exec(program, args, { cwd, signal, timeout: 180_000, maxBuffer: 1e7, env: quiet() })).stdout.trim()
+async function run(program: 'git' | 'gh', args: string[], cwd: string, signal?: AbortSignal) {
+  const bin = program === 'gh' ? githubCli() : locate('git')
+  if (!bin) throw new Error(`Install ${program === 'gh' ? "GitHub's program gh from https://cli.github.com" : 'Git'} to use GitHub.`)
+  return (await exec(...executable(bin, args), { cwd, signal, windowsHide: true, timeout: 180_000, maxBuffer: 1e7, env: quiet() })).stdout.trim()
+}
 
 /** "owner/name", also for SSH host names such as github-work. Null when the code is not on GitHub. */
 export const githubName = (remote: string) => /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|(?:ssh:\/\/)?git@github[\w.-]*[:/])([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(remote.trim())?.[1] ?? null

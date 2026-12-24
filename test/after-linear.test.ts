@@ -1,22 +1,20 @@
-import { tmp } from './setup.ts'
+import { fakeCli, tmp } from './setup.ts'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Choices, Project, RunKind, Step, Workflow } from '../server/types.ts'
 
 /** Stands in for Claude: draws designs, picks the last finding, and notes what it was asked and how. */
-const fake = join(tmp, 'claude'), asked = join(tmp, 'asked.txt')
-writeFileSync(fake, `#!${process.execPath}
+const asked = join(tmp, 'asked.txt')
+fakeCli('CLAUDE', `
 const fs=require('fs');let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{fs.appendFileSync(${JSON.stringify(asked)},process.argv.slice(2).join(' ')+'\\n'+s+'\\n=====\\n')
 if(s.includes('PLEASE FAIL')){console.log(JSON.stringify({type:'result',errors:['It broke']}));return}
 const n=()=>Math.random().toString(36).slice(2,7), ids=[...s.matchAll(/- id (\\d+)/g)].map(m=>+m[1])
 const design=()=>({title:'Idea '+n(),idea:'Better',html:'<!doctype html><p>'+n()+'</p>'})
 const out=s.startsWith('Choose up to')?{ids:[ids.at(-1),99999],why:'Because'}:s.startsWith('Design two')?{designs:[design(),design()]}:s.startsWith('Design one')?{designs:[design()]}:{headline:'Fine',report:'# Fine',findings:[]}
 console.log(JSON.stringify({type:'result',structured_output:out,total_cost_usd:0.01}))})`)
-chmodSync(fake, 0o755)
-process.env.FACTORY_CLAUDE = fake
 
 const { ballots, defaultConfig, findings, flows, projects, runs, settings } = await import('../server/db.ts')
 const { startFlow, cancelFlow } = await import('../server/flows.ts')

@@ -16,7 +16,8 @@
     "lib",
     "dist",
     "docs",
-    "scripts/autostart.sh"
+    "scripts/autostart.sh",
+    "scripts/autostart.mjs"
   ],
   "engines": {
     "node": ">=23.6"
@@ -29,10 +30,10 @@
     "pictures": "node scripts/pictures.ts",
     "dev": "vite",
     "build": "vite build",
-    "build:package": "vite build && rm -rf lib && tsc -p tsconfig.build.json && chmod +x lib/index.js",
+    "build:package": "vite build && node -e \"require('node:fs').rmSync('lib', {recursive:true, force:true})\" && tsc -p tsconfig.build.json && node -e \"require('node:fs').chmodSync('lib/index.js', 0o755)\"",
     "typecheck": "tsc --noEmit",
-    "test": "node --test 'test/*.test.ts'",
-    "autostart": "./scripts/autostart.sh"
+    "test": "node scripts/test.mjs",
+    "autostart": "node scripts/autostart.mjs"
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^5.3.1",

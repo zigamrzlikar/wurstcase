@@ -8,7 +8,7 @@ import { runAgent } from './agents/index.ts'
 import { findings, runs } from './db.ts'
 import { acceptOf } from './plan.ts'
 import { winner } from './vote.ts'
-import { offline } from './system.ts'
+import { isolatedEnv, offline } from './system.ts'
 import { activePersonas } from './evidence.ts'
 import { changedFiles, checkout, commit, fixRoot, publish, retestText, writeRetest, type Checkout } from './github.ts'
 import { git } from './discover.ts'
@@ -36,7 +36,7 @@ export function checksOf(dir: string): string[] {
 
 /** Runs in a copy, with no network and none of this computer's keys. */
 const runCheck = (command: string, cwd: string, signal: AbortSignal) => new Promise<{ ok: boolean; output: string }>(resolve => {
-  const child = execFile(...offline(command), { cwd, signal, timeout: 300_000, maxBuffer: 2e7, env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, CI: '1', NO_COLOR: '1', NEXT_TELEMETRY_DISABLED: '1' } }, (e, out, err) => resolve({ ok: !e, output: `${out}\n${err}`.trim().slice(-200_000) }))
+  const child = execFile(...offline(command), { cwd, signal, timeout: 300_000, maxBuffer: 2e7, env: { ...isolatedEnv(), CI: '1', NO_COLOR: '1', NEXT_TELEMETRY_DISABLED: '1' } }, (e, out, err) => resolve({ ok: !e, output: `${out}\n${err}`.trim().slice(-200_000) }))
   child.stdin?.end()
 })
 

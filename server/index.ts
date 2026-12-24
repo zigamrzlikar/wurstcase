@@ -16,7 +16,7 @@ import { planWaits } from './plan.ts'
 import { approve, build } from './propose.ts'
 import { save } from './items.ts'
 import { coreOf, isEarly, PHASES } from './early.ts'
-import { bundleFor, detectDev, discover, findRepos } from './discover.ts'
+import { bundleFor, detectDev, discover, findRepos, repoKey } from './discover.ts'
 import { isProven, level, topFive } from './evidence.ts'
 import { answer, cancelFlow, retryFlow, runStep, startFlow, suggested, suitsOf } from './flows.ts'
 import { canFix, githubLabels } from './github.ts'
@@ -187,12 +187,17 @@ function state() {
   return { projects: projects.all().map(overview), settings: s, usage, usages: inUse().map(id => ({ id, ...settings.usage(id) })), hold: holdNow(), secretsIn: PLACE, feedTypes: FEEDS, builtIn: BUILT_IN, knowledge: knowledgeDir(), active: runs.active().map(r => ({ ...light(r)!, lastEvent: r.status === 'running' ? runs.lastEvent(r.id) : null })), linearError }
 }
 
+const enrolled = () => new Map(projects.all().flatMap(p => p.repos.map(r => [repoKey(r.path), p.name] as const)))
+
 function enrol(body: any): Project {
   const known = new Map(findRepos().map(r => [r.path, r]))
   const repos = (Array.isArray(body.repos) ? body.repos : []).map((p: string) => known.get(p)).filter(Boolean)
   if (!body.name?.trim() || !repos.length) throw new Bad('Choose a name and at least one repository from your project folders')
-  const taken = projects.all().find(p => p.repos.some(r => repos.some((x: any) => x.path === r.path)))
-  if (taken) throw new Bad(`${taken.name} already includes one of these repositories`)
+  const taken = enrolled()
+  for (const repo of repos) {
+    const owner = taken.get(repoKey(repo.path))
+    if (owner) throw new Bad(`${owner} already includes one of these repositories`)
+  }
   let id = slug(body.name); while (projects.get(id)) id += '-2'
   const existing = repos.map((r: any) => bundleFor(r.name)).find(Boolean) ?? null
   const bundle = existing ?? (body.createBundle && knowledgeDir() && !repos.some((r: any) => keptOut(r.name)) ? slug(body.name) : null)
@@ -222,7 +227,7 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/api\/state$/, state],
   ['GET', /^\/api\/setup$/, () => setup()],
   ['POST', /^\/api\/browser$/, async () => { await getChromium(); return { ok: true } }],
-  ['GET', /^\/api\/discover$/, () => { const taken = new Set(projects.all().flatMap(p => p.repos.map(r => r.path))); return discover().filter(c => !c.repos.some(r => taken.has(r.path))) }],
+  ['GET', /^\/api\/discover$/, () => { const taken = enrolled(); return discover().filter(c => !c.repos.some(r => taken.has(repoKey(r.path)))) }],
   ['POST', /^\/api\/projects$/, (_, b) => enrol(b)],
   ['GET', /^\/api\/projects\/([\w-]+)$/, ([id]) => {
     const p = found(projects.get(id), 'The project')

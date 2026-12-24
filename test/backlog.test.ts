@@ -1,17 +1,16 @@
-import { tmp } from './setup.ts'
+import { fakeCli, tmp } from './setup.ts'
 import assert from 'node:assert/strict'
-import { appendFileSync, chmodSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Finding, Origin, Plan, Project, Proof, RunKind, Step } from '../server/types.ts'
 
 /** Stands in for Claude: plans a change the size its title says, and answers nothing else. */
-const fake = join(tmp, 'planner'), asked = join(tmp, 'planned.txt'); appendFileSync(asked, '')
-writeFileSync(fake, `#!${process.execPath}
+const asked = join(tmp, 'planned.txt'); appendFileSync(asked, '')
+fakeCli('CLAUDE', `
 let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{if(s.startsWith('Plan this change'))require('fs').appendFileSync(${JSON.stringify(asked)},s+'\\n=====\\n')
 const plans=s.startsWith('Plan this change');s=s.split('- Read the code')[0];const size=s.includes('LARGE')?'L':s.includes('MEDIUM')?'M':'S'
 console.log(JSON.stringify(plans?{type:'result',structured_output:{approach:'Move the button.',steps:['Move it'],accept:['It is on top'],files:['a.ts'],size,touches:s.includes('MONEY')?['money']:[],question:''},total_cost_usd:0.01}:{type:'result',errors:['Not in tests']}))})`)
-chmodSync(fake, 0o755); process.env.FACTORY_CLAUDE = fake
 
 const { defaultConfig, findings, flows, projects, runs, settings } = await import('../server/db.ts')
 const { alike, inBacklog, isSame, lookAlike, ranked, stays, wordsOf, worth } = await import('../server/backlog.ts')

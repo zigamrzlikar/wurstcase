@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { api, type SetupInfo } from './api.ts'
 import { Icon } from './Icon.tsx'
 import { Act } from './ui.tsx'
+import { short } from './folders.ts'
 
 export const save = (patch: object) => api('PATCH', '/settings', patch)
 type Agent = SetupInfo['agents'][number]
@@ -27,9 +28,6 @@ export function AgentPicker({ info, reload, plain }: Part & { /** Only how they 
     {(help.length > 0 || now?.billing === 'api') && <button className="small again" onClick={reload}><Icon name="again" />Check again</button>}
   </div>
 }
-
-/** Your home folder is written as ~, to keep paths short. */
-export const short = (p: string) => p.replace(/^\/(Users|home)\/[^/]+(?=\/|$)/, '~')
 
 export function Folders({ info, reload }: Part) {
   const [path, setPath] = useState(''), chosen = info.folders.filter(f => f.chosen).map(f => f.path), set = async (folders: string[]) => { await save({ folders }); reload() }

@@ -1,7 +1,7 @@
 import { tmp } from './setup.ts'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { test } from 'node:test'
 
 const { claudeAccount } = await import('../server/agents/claude.ts')
@@ -69,7 +69,7 @@ test('the set-up takes only folders that exist and agents it knows', () => {
 
 test('repositories are found in several folders, once each', () => {
   mkdirSync(join(tmp, 'code/one/.git'), { recursive: true }); mkdirSync(join(tmp, 'code/group/two/.git'), { recursive: true })
-  const names = findRepos([join(tmp, 'code'), join(tmp, 'code/one')]).map((r: any) => (r.path ?? r).split('/').at(-1)).sort()
+  const names = findRepos([join(tmp, 'code'), join(tmp, 'code/one')]).map(r => basename(r.path)).sort()
   assert.deepEqual(names, ['one', 'two'])
 })
 

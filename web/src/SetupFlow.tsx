@@ -6,7 +6,8 @@ import { Logo } from './brand.tsx'
 import { useNarrow } from './Flow.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { Act, Out } from './ui.tsx'
-import { save, short, stand, works } from './Setup.tsx'
+import { save, stand, works } from './Setup.tsx'
+import { folderOf, short, tail } from './folders.ts'
 
 const WIDTH = 240, GAP = 66, SPACE = 12, HEAD = 34, CARD = 56, TALL = 106, FIRST = 6
 /** One node: what it shows, how tall it is, and which nodes lead to it. */
@@ -18,9 +19,6 @@ const nodeTypes = {
   set: ({ data }: { data: SetNode['data'] }) => <><Handle type="target" position={Position.Left} isConnectable={false} />{data.view}<Handle type="source" position={Position.Right} isConnectable={false} /></>,
   head: ({ data }: { data: SetNode['data'] }) => <>{data.view}</>,
 }
-
-/** A long path keeps its end, which says more than its beginning. */
-const tail = (p: string) => { const s = short(p); return s.length <= 22 ? s : `…/${s.split('/').slice(-2).join('/')}` }
 
 function Choice({ icon, logo, name, title = name, note, tone = '', on, off, press, children }: { icon?: IconName; logo?: string; name: string; title?: string; note: string; tone?: string; on: boolean; off?: boolean; press: () => void; children?: ReactNode }) {
   return <div className={`choice ${on ? 'on' : ''} ${off ? 'off' : ''}`}>
@@ -42,7 +40,7 @@ export function SetupPage({ s }: { s: State }) {
   const turn = useRef(0)
   useEffect(() => { const n = ++turn.current; setFound(null); if (places) api<Candidate[]>('GET', '/discover').then(r => { if (n === turn.current) setFound(r) }, e => { if (n === turn.current) { setFound([]); setWrong((e as Error).message) } }) }, [places])
 
-  const key = (c: Candidate) => c.repos[0].path, folderOf = (c: Candidate) => chosen.filter(f => key(c) === f || key(c).startsWith(`${f}/`)).sort((a, b) => b.length - a.length)[0]
+  const key = (c: Candidate) => c.repos[0].path
   const change = async (patch: object) => { setWrong(''); try { await save(patch); reload(); return true } catch (e) { setWrong((e as Error).message); return false } }
   const agent = info?.agents.find(a => a.id === info.agent), able = !!info && works(agent, info.apiBilling), nobody = !!info && info.agents.every(a => a.state === 'missing')
   const hired = asked || nobody || chosen.length > 0, mine = (found ?? []).filter(c => picked.includes(key(c)))
@@ -59,12 +57,12 @@ export function SetupPage({ s }: { s: State }) {
     out.push({ title: 'Where are your projects?', groups: [{ spots: [
       ...(info.tools.git ? [] : [{ id: 'git', h: CARD, from: boss, view: <Plain icon="blocked" name="Git is missing" note="Install it, then check again" /> }]),
       ...info.folders.map(f => ({ id: `folder-${f.path}`, h: CARD, from: boss, on: f.chosen, view: <Choice icon="index" name={tail(f.path)} title={short(f.path)} note={f.repos === 1 ? '1 repository' : `${f.repos} repositories`} on={f.chosen}
-        press={() => { if (f.chosen) setPicked(picked.filter(k => k !== f.path && !k.startsWith(`${f.path}/`))); void change({ folders: f.chosen ? chosen.filter(x => x !== f.path) : [...chosen, f.path] }) }} /> })),
+        press={() => { if (f.chosen) setPicked(picked.filter(k => folderOf(k, chosen) !== f.path)); void change({ folders: f.chosen ? chosen.filter(x => x !== f.path) : [...chosen, f.path] }) }} /> })),
       { id: 'folder-other', h: CARD, from: boss, view: <form className="choice entry nopan" onSubmit={async e => { e.preventDefault(); if (path.trim() && await change({ folders: [...chosen, path] })) setPath('') }}><input aria-label="Another folder" placeholder="Another folder, ~/code" value={path} onChange={e => setPath(e.target.value)} /><button className="icon-button" aria-label="Add this folder" disabled={!path.trim()}><Icon name="plus" size={14} /></button></form> },
     ] }] })
     if (!chosen.length) return out
     out.push({ title: 'Which ones go in?', groups: chosen.map(f => {
-      const all = (found ?? []).filter(c => folderOf(c) === f), q = (find[f] ?? '').toLowerCase(), room = more[f] ?? FIRST
+      const all = (found ?? []).filter(c => folderOf(key(c), chosen) === f), q = (find[f] ?? '').toLowerCase(), room = more[f] ?? FIRST
       const fits = all.filter(c => `${c.name} ${c.repos.map(r => r.name).join(' ')}`.toLowerCase().includes(q)), list = fits.slice(0, room), show = all.filter(c => list.includes(c) || picked.includes(key(c))), left = fits.length - list.length, from = [`folder-${f}`]
       const spots: Spot[] = show.map(c => { const on = picked.includes(key(c)); return { id: `project-${key(c)}`, h: CARD, from, on, view: <Choice logo={c.name} name={c.name} note={[c.repos.length > 1 ? `${c.repos.length} repositories` : '', c.hasUi ? 'Web page' : '', c.lastCommit || 'No commits yet'].filter(Boolean).join(', ')} on={on} press={() => { if (on && picked.length === 1) setWhen(null); setPicked(on ? picked.filter(k => k !== key(c)) : [...picked, key(c)]) }} /> } })
       if (!found) spots.push({ id: `look-${f}`, h: CARD, from, view: <Plain icon="search" name="Looking…" note="Reading the folder" /> })

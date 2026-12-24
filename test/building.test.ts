@@ -1,7 +1,7 @@
-import { tmp } from './setup.ts'
+import { fakeCli, tmp } from './setup.ts'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -9,14 +9,13 @@ import { after, test } from 'node:test'
 import type { Finding, Fix, Project, Run } from '../server/types.ts'
 
 /** Stands in for GitHub's program: one repository with two issues, one with none, one without a sign-in. */
-const bin = join(tmp, 'gh-bin'), calls = join(tmp, 'gh-calls'); mkdirSync(bin)
-writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const calls = join(tmp, 'gh-calls')
+fakeCli('GH', `
 const a=process.argv.slice(2);require('fs').appendFileSync(${JSON.stringify(calls)},JSON.stringify(a)+'\\n')
 const repo=a[a.indexOf('-R')+1]
 if(repo==='me/none'){console.error('the repository has disabled issues');process.exit(1)}
 if(repo==='me/out'){console.error('To get started, please run: gh auth login');process.exit(4)}
 console.log(JSON.stringify([{number:3,title:'Export fails',body:'Since monday',labels:[{name:'bug'}],url:'https://github.com/me/shop/issues/3'},{number:2,title:'Dark mode',body:'',labels:[{name:'enhancement'}],url:'https://github.com/me/shop/issues/2'}]))`)
-chmodSync(join(bin, 'gh'), 0o755); process.env.PATH = `${bin}:${process.env.PATH}`
 /** Stands in for Linear: one issue the factory sent there itself, one that somebody wrote. */
 const asked: any[] = [], linear = createServer(async (req, res) => {
   let s = ''; for await (const c of req) s += c
@@ -84,8 +83,9 @@ test('a conversation opens only after its job, and only by a name that is safe',
   const p = make('open'), { id } = runs.insert(p.id, 'fix', 'manual', {}), thread = { id: 'abcdef12-3456', agent: 'claude' as const, model: 'opus', effort: '', cwd: join(tmp, 'gone'), at: 1 }
   runs.setThread(id, thread); runs.setThread(id, { ...thread, id: null, at: 2 })
   const r = runs.get(id)!
-  assert.deepEqual(shown(r).map(t => t.command), [`cd '${repo}' && claude --resume abcdef12-3456`, null])
-  assert.equal(shown({ ...r, threads: [{ ...thread, cwd: tmp, agent: 'codex' }] })[0].command, `cd '${tmp}' && codex resume abcdef12-3456`)
+  const cd = (path: string) => process.platform === 'win32' ? `Set-Location -LiteralPath '${path.replaceAll("'", "''")}' -ErrorAction Stop;` : `cd '${path}' &&`
+  assert.deepEqual(shown(r).map(t => t.command), [`${cd(repo)} claude --resume abcdef12-3456`, null])
+  assert.equal(shown({ ...r, threads: [{ ...thread, cwd: tmp, agent: 'codex' }] })[0].command, `${cd(tmp)} codex resume abcdef12-3456`)
   await assert.rejects(openThread(r, 0, 'terminal'), /once the job has ended/)
   runs.finish(id, 'done', {})
   await assert.rejects(openThread(runs.get(id)!, 1, 'app'), /not saved/)

@@ -1,13 +1,13 @@
-import { tmp } from './setup.ts'
+import { fakeCli, tmp } from './setup.ts'
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Persona, Project, Run, Step } from '../server/types.ts'
 
 /** Stands in for Claude. Everybody wants to bring in two friends; the prompt says who is asked. */
-const fake = join(tmp, 'claude-guests'), asked = join(tmp, 'asked-guests.txt')
-writeFileSync(fake, `#!${process.execPath}
+const asked = join(tmp, 'asked-guests.txt')
+fakeCli('CLAUDE', `
 const fs=require('fs'),http=require('http');let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{
 const url=/"FACTORY_URL":"([^"]+)"/.exec(process.argv.join(' ').replace(/\\\\"/g,'"'))?.[1]
 fs.appendFileSync(${JSON.stringify(asked)},JSON.stringify({s})+'\\n')
@@ -15,8 +15,6 @@ const friend=n=>({reason:'refer',name:n,role:'Friend',context:'c',goal:'Try it',
 const out={outcome:s.includes('sent you here')&&s.includes('PLEASE FAIL')?undefined:'achieved',story:'s',wouldReturn:true,wouldPay:'w',liked:[],steps:[],complaints:[],findings:[],broughtIn:[friend('Ana'),friend('Bo')],arrival:{result:'worked',saw:'A greeting'}}
 if(s.includes('sent you here')&&s.includes('PLEASE FAIL'))return console.log(JSON.stringify({type:'result',errors:['It broke']}))
 console.log(JSON.stringify({type:'result',structured_output:out,total_cost_usd:0.01}))})`)
-chmodSync(fake, 0o755)
-process.env.FACTORY_CLAUDE = fake
 
 const { admit, cameWith, pathOf, realAddresses, REASONS } = await import('../server/guests.ts')
 const { cleanSet } = await import('../server/fields.ts')

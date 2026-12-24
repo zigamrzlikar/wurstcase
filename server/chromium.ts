@@ -4,13 +4,20 @@ import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { HOME } from './config.ts'
 
-const cache = () => process.env.PLAYWRIGHT_BROWSERS_PATH || join(HOME, process.platform === 'darwin' ? 'Library/Caches/ms-playwright' : '.cache/ms-playwright')
+function cache() {
+  const override = process.env.PLAYWRIGHT_BROWSERS_PATH
+  if (override === '0') return resolve(createRequire(import.meta.url).resolve('playwright-core/package.json'), '../.local-browsers')
+  if (override) return resolve(process.env.INIT_CWD || process.cwd(), override)
+  if (process.platform === 'win32') return join(process.env.LOCALAPPDATA || join(HOME, 'AppData/Local'), 'ms-playwright')
+  if (process.platform === 'darwin') return join(HOME, 'Library/Caches/ms-playwright')
+  return join(process.env.XDG_CACHE_HOME || join(HOME, '.cache'), 'ms-playwright')
+}
 
 /** Uses the newest Playwright browser already on this computer. */
 export function findChromium(): string | null {
   const dir = cache(), builds = existsSync(dir) ? readdirSync(dir).filter(d => /^chromium_headless_shell-\d+$/.test(d)).sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1])) : []
   for (const b of builds) for (const sub of readdirSync(join(dir, b))) for (const bin of ['headless_shell', 'chrome-headless-shell']) {
-    const p = join(dir, b, sub, bin)
+    const p = join(dir, b, sub, process.platform === 'win32' ? bin + '.exe' : bin)
     if (existsSync(p)) return p
   }
   return null

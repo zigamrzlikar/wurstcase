@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { say } from './agents/shared.ts'
-import { LINEAR_API, LINEAR_CLIENT, locate, PORT } from './config.ts'
+import { executable, githubCli, LINEAR_API, LINEAR_CLIENT, PORT } from './config.ts'
 import { bus } from './db.ts'
 import { drop, keep, secret } from './vault.ts'
 
@@ -14,7 +14,7 @@ let waiting: { code: string; stop: () => void } | null = null, lastError = ''
 
 export interface Github { state: 'ready' | 'missing' | 'signed-out' | 'waiting'; user?: string; code?: string; url?: string; error?: string }
 export async function github(): Promise<Github> {
-  const gh = locate('gh')
+  const gh = githubCli()
   if (!gh) return { state: 'missing' }
   if (waiting) return { state: 'waiting', code: waiting.code, url: DEVICE }
   if (!(await say(gh, ['auth', 'token', '--hostname', 'github.com'])).ok) return { state: 'signed-out', ...(lastError && { error: lastError }) }
@@ -27,7 +27,7 @@ export async function signInGithub(): Promise<Github> {
   if (now.state !== 'signed-out') return now
   lastError = ''
   await new Promise<void>((resolve, reject) => {
-    const p = spawn(locate('gh')!, ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--skip-ssh-key'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GH_PROMPT_DISABLED: '1' } })
+    const p = spawn(...executable(githubCli()!, ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--skip-ssh-key']), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GH_PROMPT_DISABLED: '1' } })
     // The code is good for 15 minutes.
     const late = setTimeout(() => p.kill(), 15 * 60_000), silent = setTimeout(() => p.kill(), 20_000)
     let said = ''

@@ -15,8 +15,15 @@ export const resume = (t: Pick<Thread, 'agent' | 'id'>) => t.agent === 'claude' 
 
 export type Place = 'app' | 'terminal'
 export interface Shown extends Thread { /** What to type in a terminal. Null when it was not saved. */ command: string | null; places: Place[] }
-/** What the page needs to offer it. Opening programs is only possible on a Mac; the command works everywhere. */
-export const shown = (r: Run): Shown[] => r.threads.map(t => ({ ...t, command: t.id && SAFE.test(t.id) ? `cd ${quoted(folderOf(r, t))} && ${resume(t)}` : null, places: process.platform === 'darwin' && t.id ? ['app', 'terminal'] : [] }))
+/** Use PowerShell on Windows, where even a path in single quotes may contain a wildcard. */
+const command = (r: Run, t: Thread) => {
+  if (!t.id || !SAFE.test(t.id)) return null
+  const dir = folderOf(r, t)
+  return process.platform === 'win32'
+    ? `Set-Location -LiteralPath '${dir.replace(/['\u2018-\u201b]/g, "$&$&")}' -ErrorAction Stop; ${resume(t)}`
+    : `cd ${quoted(dir)} && ${resume(t)}`
+}
+export const shown = (r: Run): Shown[] => r.threads.map(t => ({ ...t, command: command(r, t), places: process.platform === 'darwin' && t.id ? ['app', 'terminal'] : [] }))
 
 const start = (program: string, args: string[], cwd: string) => new Promise<void>((done, fail) => { execFile(program, args, { cwd, timeout: 20_000 }, (e, out, err) => e ? fail(new Error(`${out}${err}`.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').trim().split('\n').at(-1)?.slice(0, 200) || e.message)) : done()).stdin?.end() })
 

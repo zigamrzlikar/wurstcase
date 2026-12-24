@@ -1,6 +1,6 @@
 /** The folders you chose: where projects are, and where documents go besides the factory itself. */
 import { existsSync, readdirSync, statSync } from 'node:fs'
-import { delimiter, isAbsolute, join, resolve } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { HOME } from './config.ts'
 import { settings } from './db.ts'
 
@@ -11,10 +11,11 @@ export const keptOut = (name: string) => settings.get().keepOut.some(k => name.t
 
 /** Turns what you typed into a folder that exists, or says why not. */
 export function folder(raw: unknown): string {
-  const said = String(raw ?? '').trim(), path = resolve(said.replace(/^~(?=\/|$)/, HOME))
-  if (!said || !isAbsolute(said.replace(/^~/, HOME))) throw new Error('Give the whole path, such as ~/code')
+  const said = String(raw ?? '').trim(), expanded = said.replace(/^~(?=[\\/]|$)/, () => HOME)
+  if (!isAbsolute(expanded)) throw new Error('Give the whole path, such as ~/code')
+  const path = resolve(expanded)
   if (!existsSync(path) || !statSync(path).isDirectory()) throw new Error(`There is no folder ${said}`)
-  if (path === HOME || path === '/') throw new Error('Choose the folder your projects are in, not everything')
+  if (!relative(HOME, path) || dirname(path) === path) throw new Error('Choose the folder your projects are in, not everything')
   return path
 }
 

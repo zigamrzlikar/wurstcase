@@ -5,8 +5,9 @@ permissions:
 jobs:
   check:
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -14,6 +15,9 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npx playwright-core install --with-deps chromium
+        if: runner.os == 'Linux'
+      - run: npx playwright-core install chromium
+        if: runner.os != 'Linux'
       - run: npm run typecheck
       - run: npm run build:package
       - run: npm test

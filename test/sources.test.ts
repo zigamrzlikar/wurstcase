@@ -1,22 +1,18 @@
-import { tmp } from './setup.ts'
+import { fakeCli, tmp } from './setup.ts'
 import assert from 'node:assert/strict'
-import { chmodSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { Choices, Finding, Project, RunKind, Step, Workflow } from '../server/types.ts'
 
-const fake = join(tmp, 'claude-items')
-writeFileSync(fake, `#!${process.execPath}
+fakeCli('CLAUDE', `
 let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=process.argv.join(' ')
 const out=/checks/.test(a)&&s.startsWith('Check each')?{checks:[...s.matchAll(/- id (\\d+)/g)].map(m=>({id:+m[1],verdict:'confirmed',steps:'opened it',saw:'it broke',code:'',severity:'high'}))}
 :s.includes('This is planned:')?{verdict:s.includes('Problem: BAD IDEA')?'drop':'change',says:'Hm',changes:['Shorter']}
 :s.includes('right behaviour for')||s.includes('Suggest the experience')?{behaviour:'It keeps the draft',why:'README',accept:['The draft is there'],where:'',question:''}
 :{result:/asked for this:\\nProblem: ALREADY/.test(s)?'not_met':'met',steps:'src/a.ts',saw:'It happens',wish:'',screenshot:''}
 console.log(JSON.stringify({type:'result',structured_output:out,total_cost_usd:0.01}))})`)
-chmodSync(fake, 0o755)
-process.env.FACTORY_CLAUDE = fake
 
 const { defaultConfig, findings, flows, projects, runs, settings } = await import('../server/db.ts')
 const { startFlow } = await import('../server/flows.ts')

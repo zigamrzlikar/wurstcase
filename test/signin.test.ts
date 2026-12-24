@@ -1,7 +1,7 @@
-import { tmp } from './setup.ts'
+import { fakeCli, tmp } from './setup.ts'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -22,15 +22,21 @@ process.env.FACTORY_LINEAR_API = `http://127.0.0.1:${(linear.address() as any).p
 after(() => linear.close())
 
 // A gh that shows its code, and signs in once a file says you entered it.
-const bin = join(tmp, 'bin'), entered = join(tmp, 'entered'), signed = join(tmp, 'signed')
-mkdirSync(bin); writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$2" in
-  token) [ -f "${signed}" ] ;;
-  status) echo "  ✓ Logged in to github.com account ana (keyring)" ;;
-  login) echo "! First copy your one-time code: AB12-CD34" >&2; while [ ! -f "${entered}" ]; do sleep 0.05; done; touch "${signed}" ;;
-esac
-`); chmodSync(join(bin, 'gh'), 0o755)
-process.env.PATH = `${bin}:${process.env.PATH}`
+const entered = join(tmp, 'entered'), signed = join(tmp, 'signed')
+fakeCli('GH', `
+const { existsSync, writeFileSync } = require('node:fs')
+const signed = ${JSON.stringify(signed)}, entered = ${JSON.stringify(entered)}
+switch (process.argv[3]) {
+  case 'token': process.exit(existsSync(signed) ? 0 : 1)
+  case 'status': console.log('  ✓ Logged in to github.com account ana (keyring)'); break
+  case 'login':
+    console.error('! First copy your one-time code: AB12-CD34')
+    const timer = setInterval(() => {
+      if (existsSync(entered)) { clearInterval(timer); writeFileSync(signed, '') }
+    }, 50)
+    break
+  default: process.exit(1)
+}`)
 
 const { openStates, getKey } = await import('../server/linear.ts')
 const s = await import('../server/signin.ts')

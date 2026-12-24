@@ -1,9 +1,10 @@
-import { tmp } from './setup.ts'
+import { fakeCli, tmp } from './setup.ts'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import type { Finding, Fix, Project } from '../server/types.ts'
 
 const { defaultConfig, findings, projects, runs } = await import('../server/db.ts')
@@ -67,17 +68,25 @@ test('the persona who met the problem comes back, on the same account', () => {
 })
 
 test('a fix is made in its own clone, pushed to its own branch, and picks up what you pushed', async () => {
-  const remote = join(tmp, 'remote.git'), mine = join(tmp, 'mine'), bin = join(tmp, 'bin'), calls = join(tmp, 'gh.log')
+  const remote = join(tmp, 'remote.git'), mine = join(tmp, 'mine'), calls = join(tmp, 'gh.log')
   git(tmp, 'init', '-q', '--bare', '-b', 'main', remote); git(tmp, 'clone', '-q', remote, mine)
   for (const [k, v] of [['user.name', 'Me'], ['user.email', 'me@example.com']]) git(mine, 'config', k, v)
   git(mine, 'checkout', '-q', '-b', 'main'); writeFileSync(join(mine, 'a.txt'), 'old'); git(mine, 'add', '-A'); git(mine, 'commit', '-qm', 'one'); git(mine, 'push', '-q', 'origin', 'main')
   // The address looks like GitHub and leads to the folder above.
   git(mine, 'remote', 'set-url', 'origin', 'git@github.com:me/shop.git')
-  const config = join(tmp, 'gitconfig'); writeFileSync(config, `[url "${remote}"]\n\tinsteadOf = git@github.com:me/shop.git\n`); process.env.GIT_CONFIG_GLOBAL = config
-  mkdirSync(bin); writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$@" >> ${calls}\ncase "$2" in list) echo '[]';; create) echo https://github.com/me/shop/pull/7;; esac\n`); chmodSync(join(bin, 'gh'), 0o755)
+  const config = join(tmp, 'gitconfig')
+  git(tmp, 'config', '--file', config, `url.${pathToFileURL(remote).href}.insteadOf`, 'git@github.com:me/shop.git')
+  fakeCli('GH', `
+    const args = process.argv.slice(2)
+    require('node:fs').appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n')
+    if (args[1] === 'list') console.log('[]')
+    else if (args[1] === 'create') console.log('https://github.com/me/shop/pull/7')
+    else process.exit(1)
+  `)
   const p = project('shop', mine), signal = new AbortController().signal
   writeFileSync(join(mine, 'a.txt'), 'my unsaved work')
-  const path = process.env.PATH; process.env.PATH = `${bin}:${path}`
+  process.env.GIT_CONFIG_GLOBAL = config
+  process.env.GIT_ALLOW_PROTOCOL = 'file'
   try {
     const [c] = await checkout(p, 5, [], signal)
     assert.equal(readFileSync(join(c.dir, 'a.txt'), 'utf8'), 'old')
@@ -95,7 +104,7 @@ test('a fix is made in its own clone, pushed to its own branch, and picks up wha
     const [again] = await checkout(p, 5, [pr], signal)
     assert.ok(existsSync(join(again.dir, 'mine.txt')))
     assert.equal(again.base, 'main')
-  } finally { process.env.PATH = path; delete process.env.GIT_CONFIG_GLOBAL }
+  } finally { delete process.env.GIT_ALLOW_PROTOCOL; delete process.env.GIT_CONFIG_GLOBAL }
 })
 
 test('the fix is stored next to the proof, not over it', () => {

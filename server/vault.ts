@@ -1,29 +1,33 @@
-/** Secrets live in the macOS Keychain or the Linux keyring. Without a keyring they go to a file only you can read. Tests keep them in memory. */
+/** Connection tokens use the macOS Keychain, Windows DPAPI or the Linux keyring. Tests keep them in memory. */
 import { execFile } from 'node:child_process'
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { DATA_DIR, locate } from './config.ts'
 import { MAC } from './system.ts'
+import { windowsSecret } from './windows-desktop.ts'
 
 const exec = promisify(execFile)
 export const QUIET = process.env.FACTORY_QUIET === '1'
 const kept = new Map<string, string>()
 
-const tool = MAC || QUIET || !process.env.DBUS_SESSION_BUS_ADDRESS ? null : locate('secret-tool'), FILE = join(DATA_DIR, 'secrets.json')
+const WINDOWS = process.platform === 'win32'
+const tool = MAC || WINDOWS || QUIET || !process.env.DBUS_SESSION_BUS_ADDRESS ? null : locate('secret-tool'), FILE = join(DATA_DIR, 'secrets.json')
 /** Named in the page, so you know where a token ends up. */
-export const PLACE = MAC ? 'your Mac\'s Keychain' : tool ? 'your keyring' : `${FILE}, which only you can read`
+export const PLACE = MAC ? 'your Mac\'s Keychain' : WINDOWS ? `${FILE}, encrypted for your Windows account` : tool ? 'your keyring' : `${FILE}, which only you can read`
 const all = (): Record<string, string> => existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : {}
 const write = (v: Record<string, string>) => { writeFileSync(FILE, JSON.stringify(v), { mode: 0o600 }); chmodSync(FILE, 0o600) }
 
 export async function secret(service: string): Promise<string | null> {
   if (QUIET) return kept.get(service) ?? null
+  if (WINDOWS) return windowsSecret(FILE, service)
   if (!MAC && !tool) return all()[service] ?? null
   return exec(MAC ? 'security' : tool!, MAC ? ['find-generic-password', '-s', service, '-w'] : ['lookup', 'service', service]).then(r => r.stdout.trim() || null, () => null)
 }
 export async function keep(service: string, value: string) {
   if (!/^[\x21-\x7e]{1,4000}$/.test(value) || /["\\]/.test(value)) throw new Error('This has characters that cannot be stored')
   if (QUIET) { kept.set(service, value); return }
+  if (WINDOWS) { await windowsSecret(FILE, service, value); return }
   if (!MAC && !tool) return write({ ...all(), [service]: value })
   // Given on stdin, so it never shows up in the process list.
   const p = MAC ? exec('security', ['-i']) : exec(tool!, ['store', '--label', service, 'service', service])
@@ -32,6 +36,7 @@ export async function keep(service: string, value: string) {
 }
 export async function drop(service: string) {
   if (QUIET) { kept.delete(service); return }
+  if (WINDOWS) { await windowsSecret(FILE, service, null); return }
   if (!MAC && !tool) { const v = all(); delete v[service]; return write(v) }
   await exec(MAC ? 'security' : tool!, MAC ? ['delete-generic-password', '-s', service] : ['clear', 'service', service]).catch(() => {})
 }

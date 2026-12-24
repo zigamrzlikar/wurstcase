@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
-import { locate } from '../config.ts'
+import { executable, locate } from '../config.ts'
 import { settings } from '../db.ts'
 import { AgentError, say, SECRET_FILES, wishes, type Agent, type AgentJob } from './shared.ts'
 import { CLAUDE_MODELS } from './crew.ts'
@@ -41,7 +41,7 @@ export function claudeAccount(said: string): Account {
 const run: Agent['run'] = (bin, job, { crew, maxCost, keep }) => {
   const { set } = wishes.getStore() ?? {}, session = keep && randomUUID()
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, agentArgs(job, { ...crew, maxCost, session, name: keep?.name }), { cwd: job.cwd, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(...executable(bin, agentArgs(job, { ...crew, maxCost, session, name: keep?.name })), { cwd: job.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
     let result: any = null, stderr = '', cost = 0
     const stop = () => { child.kill('SIGTERM'); setTimeout(() => child.kill('SIGKILL'), 4000).unref() }
     job.signal.addEventListener('abort', stop, { once: true })

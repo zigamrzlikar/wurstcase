@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, join, normalize } from 'node:path'
 import { folders, keptOut, knowledgeDir } from './places.ts'
 import type { Repo } from './types.ts'
 
@@ -10,11 +10,18 @@ export const git = (cwd: string, ...args: string[]): string => {
 
 const dirs = (path: string) => { try { return readdirSync(path, { withFileTypes: true }).filter(d => d.isDirectory() && !d.name.startsWith('.') && d.name !== 'node_modules').map(d => d.name) } catch { return [] } }
 
+/** Keep the chosen spelling for display, but identify a checkout the same way through aliases. */
+export function repoKey(path: string): string {
+  let real = normalize(path)
+  try { real = realpathSync.native(path) } catch { /* An enrolled repo may be temporarily unavailable. */ }
+  return process.platform === 'win32' ? real.toLowerCase() : real
+}
+
 /** Repositories in your project folders, up to two folders deep. A chosen folder may also be a repository itself. */
 export function findRepos(roots = folders()): Repo[] {
   const found = new Map<string, Repo>()
   // Two folders on the list can hold the same project, and a link can lead to one.
-  const add = (name: string, path: string) => { let real = path; try { real = realpathSync(path) } catch {} if (!found.has(real)) found.set(real, { name, path }) }
+  const add = (name: string, path: string) => { const key = repoKey(path); if (!found.has(key)) found.set(key, { name, path }) }
   for (const root of roots) {
     if (existsSync(join(root, '.git'))) { add(basename(root), root); continue }
     for (const name of dirs(root)) {

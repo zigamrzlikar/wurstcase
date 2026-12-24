@@ -8,6 +8,14 @@ process.env.FACTORY_DATA = join(tmp, 'data')
 process.env.FACTORY_KNOWLEDGE = join(tmp, 'knowledge')
 process.env.FACTORY_PROJECTS = join(tmp, 'projects')
 process.env.FACTORY_QUIET = '1'
+
+/** Stand-in programs run through Node on every platform, including when the path contains spaces. */
+export function fakeCli(tool: 'CLAUDE' | 'GH', source: string) {
+  const script = join(tmp, `fake ${tool}.cjs`)
+  writeFileSync(script, source)
+  process.env[`FACTORY_${tool}`] = script
+}
+
 mkdirSync(join(tmp, 'projects/shop-web'), { recursive: true })
 mkdirSync(join(tmp, 'knowledge/shop/components'), { recursive: true })
 writeFileSync(join(tmp, 'knowledge/index.md'), '# Projects\n\n- [Shop](/shop/index.md)\n')

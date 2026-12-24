@@ -1,17 +1,15 @@
-import { tmp } from './setup.ts'
+import { fakeCli, tmp } from './setup.ts'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Project, ProjectConfig, RunKind } from '../server/types.ts'
 
 /** Stands in for Claude: answers what this file last told it to, and keeps what it was asked. */
-const fake = join(tmp, 'claude'), says = join(tmp, 'says.json'), asked = join(tmp, 'asked.txt')
-writeFileSync(fake, `#!${process.execPath}
+const says = join(tmp, 'says.json'), asked = join(tmp, 'asked.txt')
+fakeCli('CLAUDE', `
 const fs=require('fs');let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{fs.appendFileSync(${JSON.stringify(asked)},s)
 console.log(JSON.stringify({type:'result',structured_output:JSON.parse(fs.readFileSync(${JSON.stringify(says)},'utf8')),total_cost_usd:0.01}))})`)
-chmodSync(fake, 0o755)
-process.env.FACTORY_CLAUDE = fake
 
 const { defaultConfig, findings, projects, runs } = await import('../server/db.ts')
 const { earlyNote, isEarly } = await import('../server/early.ts')

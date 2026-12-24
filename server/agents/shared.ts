@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { execFile } from 'node:child_process'
+import { executable } from '../config.ts'
 import type { Crew, Model } from './crew.ts'
 import type { Account, AgentId, Choices, RunKind, Thread, Usage } from '../types.ts'
 
@@ -42,5 +43,5 @@ export const SECRET_FILES = ['.env', '.env.*', '*.pem', '*.key', '*.p8', '*.p12'
 
 /** Runs a short command and gives back what it said, whether or not it went well. */
 export const say = (bin: string, args: string[]) => new Promise<{ ok: boolean; out: string }>(resolve => {
-  execFile(bin, args, { timeout: 15_000, encoding: 'utf8' }, (e, out, err) => resolve({ ok: !e, out: `${out}\n${err}` })).stdin?.end()
+  execFile(...executable(bin, args), { windowsHide: true, timeout: 15_000, encoding: 'utf8' }, (e, out, err) => resolve({ ok: !e, out: `${out}\n${err}` })).stdin?.end()
 })

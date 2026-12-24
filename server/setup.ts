@@ -3,7 +3,7 @@ import { crew } from './agents/crew.ts'
 import { accountOf, AGENTS, lookAtUsage } from './agents/index.ts'
 import { broken } from './addons.ts'
 import { findChromium } from './chromium.ts'
-import { locate } from './config.ts'
+import { githubCli, locate } from './config.ts'
 import { settings } from './db.ts'
 import { findRepos } from './discover.ts'
 import { PLANS } from './plan.ts'
@@ -14,7 +14,7 @@ import type { AgentId, Settings } from './types.ts'
 export async function setup() {
   const s = settings.get(), chosen = folders(), known = [...new Set([...chosen, ...usualFolders()])]
   const agents = await Promise.all((Object.keys(AGENTS) as AgentId[]).map(async id => { const a = AGENTS[id]; return { id, label: a.label, install: a.install, signIn: a.signIn, ...await accountOf(id, true) } }))
-  const gh = locate('gh')
+  const gh = githubCli()
   return {
     ready: s.ready, agent: s.agent, apiBilling: s.apiBilling, agents,
     folders: known.map(path => ({ path, chosen: chosen.includes(path), repos: findRepos([path]).length })).filter(f => f.chosen || f.repos > 0),

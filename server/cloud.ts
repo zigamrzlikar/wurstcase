@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { executable } from './config.ts'
 import { AGENTS, ready } from './agents/index.ts'
 import { findings } from './db.ts'
 import { closes, designText } from './fix.ts'
@@ -13,7 +14,7 @@ import type { Finding } from './types.ts'
 
 /** The repository the problem is in: the one whose files the finding names, or else the one that serves the page. */
 export function repoOf(f: Finding, all: Checkout[], devRepo: string): Checkout {
-  const paths = `${f.proof?.code ?? ''} ${f.evidence} ${f.detail}`.match(/[\w@.()[\]-]+(?:\/[\w@.()[\]-]+)+\.\w+/g) ?? []
+  const paths = `${f.proof?.code ?? ''} ${f.evidence} ${f.detail}`.replaceAll('\\', '/').match(/[\w@.()[\]-]+(?:\/[\w@.()[\]-]+)+\.\w+/g) ?? []
   const hits = (x: Checkout) => paths.filter(p => existsSync(join(x.dir, p)) || (p.startsWith(`${x.repo.name}/`) && existsSync(join(x.dir, '..', p)))).length
   return [...all].sort((a, b) => hits(b) - hits(a) || Number(b.repo.path === devRepo) - Number(a.repo.path === devRepo))[0]
 }
@@ -26,7 +27,7 @@ export function sessionUrl(said: string): string | null {
 const start = (prompt: string, cwd: string, signal: AbortSignal) => new Promise<{ code: number | null; said: string }>((resolve, reject) => {
   const bin = AGENTS.claude.find()
   if (!bin) return reject(new Error('Claude Code is not installed'))
-  const child = spawn(bin, ['--cloud', prompt], { cwd, stdio: ['ignore', 'pipe', 'pipe'], signal, timeout: 300_000 })
+  const child = spawn(...executable(bin, ['--cloud', prompt]), { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], signal, timeout: 300_000 })
   let said = ''
   for (const s of [child.stdout, child.stderr]) s.on('data', d => { said = (said + d).slice(-20_000) })
   child.on('error', reject); child.on('close', code => resolve({ code, said: said.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '') }))

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { locate } from '../config.ts'
+import { executable, locate } from '../config.ts'
 import { EFFORTS, type Model } from './crew.ts'
 import { AgentError, say, SECRET_FILES, type Agent, type AgentJob } from './shared.ts'
 import type { Account, Usage } from '../types.ts'
@@ -67,7 +67,7 @@ const run: Agent['run'] = (bin, job, { crew, keep }) => {
   const dir = mkdtempSync(join(tmpdir(), 'factory-codex-')), schemaFile = join(dir, 'answer.json')
   writeFileSync(schemaFile, JSON.stringify(strict(job.schema)))
   return new Promise<{ output: any; cost: number }>((resolve, reject) => {
-    const child = spawn(bin, codexArgs(job, { ...crew, schemaFile, keep: !!keep }), { cwd: job.cwd, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(...executable(bin, codexArgs(job, { ...crew, schemaFile, keep: !!keep })), { cwd: job.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
     let last = '', stderr = '', failed = '', late = false
     const stop = () => { child.kill('SIGTERM'); setTimeout(() => child.kill('SIGKILL'), 4000).unref() }
     const clock = setTimeout(() => { late = true; stop() }, LONGEST)
@@ -111,7 +111,7 @@ export function codexUsage(r: any, now = Date.now()): Usage | null {
 }
 /** Asks Codex one thing, the way its own apps do. Null when it gives no answer. */
 const ask = (bin: string, method: string, params: object = {}) => new Promise<any>(resolve => {
-  const child = spawn(bin, ['app-server'], { stdio: ['pipe', 'pipe', 'ignore'] }), send = (m: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`)
+  const child = spawn(...executable(bin, ['app-server']), { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }), send = (m: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`)
   const done = (r: any) => { clearTimeout(clock); child.kill(); resolve(r) }, clock = setTimeout(() => done(null), 15_000)
   child.on('error', () => done(null)); child.on('close', () => done(null)); child.stdin.on('error', () => {})
   createInterface({ input: child.stdout }).on('line', line => {
