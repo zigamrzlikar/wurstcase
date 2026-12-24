@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { executable, locate } from '../config.ts'
+import { stopTool } from '../process-tree.ts'
 import { EFFORTS, type Model } from './crew.ts'
 import { AgentError, say, SECRET_FILES, type Agent, type AgentJob } from './shared.ts'
 import type { Account, Usage } from '../types.ts'
@@ -63,13 +64,14 @@ const describe = (i: any): string | null => {
   return null
 }
 
-const run: Agent['run'] = (bin, job, { crew, keep }) => {
+const run: Agent['run'] = async (bin, job, { crew, keep }) => {
+  if (job.signal.aborted) throw new AgentError('Cancelled', 0)
   const dir = mkdtempSync(join(tmpdir(), 'factory-codex-')), schemaFile = join(dir, 'answer.json')
   writeFileSync(schemaFile, JSON.stringify(strict(job.schema)))
   return new Promise<{ output: any; cost: number }>((resolve, reject) => {
     const child = spawn(...executable(bin, codexArgs(job, { ...crew, schemaFile, keep: !!keep })), { cwd: job.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
     let last = '', stderr = '', failed = '', late = false
-    const stop = () => { child.kill('SIGTERM'); setTimeout(() => child.kill('SIGKILL'), 4000).unref() }
+    const stop = () => stopTool(child)
     const clock = setTimeout(() => { late = true; stop() }, LONGEST)
     job.signal.addEventListener('abort', stop, { once: true })
     child.stderr.on('data', d => { stderr = (stderr + d).slice(-2000) })
@@ -112,7 +114,7 @@ export function codexUsage(r: any, now = Date.now()): Usage | null {
 /** Asks Codex one thing, the way its own apps do. Null when it gives no answer. */
 const ask = (bin: string, method: string, params: object = {}) => new Promise<any>(resolve => {
   const child = spawn(...executable(bin, ['app-server']), { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }), send = (m: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`)
-  const done = (r: any) => { clearTimeout(clock); child.kill(); resolve(r) }, clock = setTimeout(() => done(null), 15_000)
+  const done = (r: any) => { clearTimeout(clock); stopTool(child); resolve(r) }, clock = setTimeout(() => done(null), 15_000)
   child.on('error', () => done(null)); child.on('close', () => done(null)); child.stdin.on('error', () => {})
   createInterface({ input: child.stdout }).on('line', line => {
     let m: any; try { m = JSON.parse(line) } catch { return }

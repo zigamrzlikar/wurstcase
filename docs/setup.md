@@ -30,10 +30,14 @@ Check the terms for your [Claude Code](https://code.claude.com/docs/en/legal-and
 
 Wurstcase stores your projects, findings, plans and screenshots in `~/.wurstcase`. If your checkout already has a `data/factory.db` file, it keeps using `data/`. Set `FACTORY_DATA` to choose another folder and `FACTORY_PORT` to change the default port of `4400`.
 
-Wurstcase stores connection tokens in the macOS Keychain or the Linux keyring. On Linux without a usable `secret-tool` and D-Bus session, it writes them to `secrets.json` in the data folder. That's a plain text file with permissions set to `0600`. Keep it out of Git.
+Wurstcase stores connection tokens in the macOS Keychain or the Linux keyring. On Windows, it encrypts `secrets.json` for your Windows account using DPAPI. If you tried an earlier version on Windows, Wurstcase encrypts the old file the next time it accesses a token.
+
+On Linux without a usable `secret-tool` and D-Bus session, `secrets.json` is a plain text file with permissions set to `0600`. Keep the data folder out of Git on every platform.
 
 See [Safety](safety.md) for what your agent and connected services receive.
 
 ## Start it at login
 
 Run `npm run autostart` to start Wurstcase at login and restart it if it crashes. Run `npm run autostart -- off` to turn that off. Starting Wurstcase at login leaves your scheduling settings alone.
+
+On Windows this creates a Task Scheduler entry for your account. Run the command from the checkout you want to use at login.

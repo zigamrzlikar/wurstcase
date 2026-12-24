@@ -17,7 +17,9 @@
     "dist",
     "docs",
     "scripts/autostart.sh",
-    "scripts/autostart.mjs"
+    "scripts/autostart.mjs",
+    "scripts/WindowsSandbox.cs",
+    "scripts/windows-sandbox.mjs"
   ],
   "engines": {
     "node": ">=23.6"

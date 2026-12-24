@@ -79,7 +79,7 @@ export default kit => ({
 })
 ```
 
-`cleanCopy` skips top-level `.env` files. Exclude any other private files or local databases your app keeps in the repository. With `offline: true`, the dev server gets a minimal environment and can connect only to local services. This mode currently requires macOS.
+`cleanCopy` skips top-level `.env` files. Exclude any other private files or local databases your app keeps in the repository. With `offline: true`, the dev server gets a minimal environment. On macOS it can reach local services. On Windows, run your stand-ins inside the [same isolated app](safety.md#isolated-checks-and-retests). A database running separately on the host won't be reachable.
 
 The persona can submit forms and gets the login details in its prompt. Use a fresh test account for each visit. If your app also calls a local API, add its origin to `origins`.
 

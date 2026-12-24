@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { say } from './agents/shared.ts'
 import { executable, githubCli, LINEAR_API, LINEAR_CLIENT, PORT } from './config.ts'
+import { stopTool } from './process-tree.ts'
 import { bus } from './db.ts'
 import { drop, keep, secret } from './vault.ts'
 
@@ -29,12 +30,13 @@ export async function signInGithub(): Promise<Github> {
   await new Promise<void>((resolve, reject) => {
     const p = spawn(...executable(githubCli()!, ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--skip-ssh-key']), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GH_PROMPT_DISABLED: '1' } })
     // The code is good for 15 minutes.
-    const late = setTimeout(() => p.kill(), 15 * 60_000), silent = setTimeout(() => p.kill(), 20_000)
+    const stop = () => stopTool(p)
+    const late = setTimeout(stop, 15 * 60_000), silent = setTimeout(stop, 20_000)
     let said = ''
     const read = (d: Buffer) => {
       said += d
       const code = /\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/.exec(said)?.[0]
-      if (code && !waiting) { clearTimeout(silent); waiting = { code, stop: () => p.kill() }; resolve() }
+      if (code && !waiting) { clearTimeout(silent); waiting = { code, stop }; resolve() }
     }
     p.stdout.on('data', read); p.stderr.on('data', read)
     const end = (ok: boolean, why: string) => {

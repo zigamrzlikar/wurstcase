@@ -7,7 +7,7 @@
   <a href="https://github.com/zigamrzlikar/wurstcase/actions/workflows/check.yml"><img alt="Checks" src="https://github.com/zigamrzlikar/wurstcase/actions/workflows/check.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="Apache 2.0 licence" src="https://img.shields.io/badge/licence-Apache_2.0-cf4419"></a>
   <img alt="Node 23.6 or newer" src="https://img.shields.io/badge/node-23.6%2B-cf4419">
-  <img alt="macOS and Linux" src="https://img.shields.io/badge/macOS_%7C_Linux-cf4419">
+  <img alt="macOS, Windows and Linux" src="https://img.shields.io/badge/macOS_%7C_Windows_%7C_Linux-cf4419">
 </p>
 
 <p align="center">
@@ -141,7 +141,7 @@ Open [localhost:4400](http://localhost:4400), choose your agent and point Wurstc
 
 If the **Persona browser** is missing, click **Get it** during setup. To open draft pull requests, you'll need a repo on GitHub and a [GitHub connection](docs/setup.md#connect-your-tools).
 
-I built this on a Mac. The tests run on macOS and Linux. I haven't tested Windows or WSL.
+I built this on a Mac. The tests run on macOS, Windows and Linux. On Windows, you can run the commands above in PowerShell. You don't need WSL.
 
 ## What leaves your computer
 

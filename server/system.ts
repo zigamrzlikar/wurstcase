@@ -1,9 +1,9 @@
-/** What differs between macOS and Linux: copying quickly, cutting off the network, and showing a notification. */
+/** Platform operations: copying quickly, cutting off the network, and showing a notification. */
 import { execFile } from 'node:child_process'
 import { cp } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
-import { locate } from './config.ts'
+import { DATA_DIR, ROOT, locate } from './config.ts'
 import { windowsNotification } from './windows-desktop.ts'
 
 const exec = promisify(execFile)
@@ -25,7 +25,9 @@ export async function copy(from: string[], to: string) {
 export function isolatedEnv(): NodeJS.ProcessEnv {
   const env = process.env
   if (process.platform !== 'win32') return { PATH: env.PATH, HOME: env.HOME, TMPDIR: env.TMPDIR }
-  return { PATH: env.PATH, SystemRoot: env.SystemRoot, ComSpec: env.ComSpec, PATHEXT: env.PATHEXT, TEMP: env.TEMP, TMP: env.TMP }
+  // The PowerShell host needs its system and profile paths to load the Windows APIs.
+  const keys = ['PATH', 'SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ProgramData', 'ProgramFiles', 'windir', 'SystemDrive', 'USERDOMAIN', 'USERNAME', 'COMPUTERNAME', 'PROCESSOR_ARCHITECTURE', 'PSModulePath']
+  return Object.fromEntries(keys.map(k => [k, env[k]]))
 }
 
 /** macOS refuses every connection that leaves this computer, whatever the program tries. */
@@ -33,11 +35,12 @@ export const ONLY_HERE = '(version 1)(allow default)(deny network-outbound)(allo
 
 /**
  * How to start a shell command that cannot reach anything outside this computer.
- * `served` is for a program this computer has to reach itself, which only the macOS way allows.
+ * `served` is for a program this computer has to reach itself, as needed for a retest.
  */
 export function offline(command: string, served = false): [program: string, args: string[]] {
   if (MAC) return ['/usr/bin/sandbox-exec', ['-p', ONLY_HERE, '/bin/sh', '-c', command]]
-  if (served) throw new Error('Private copies of a product need macOS for now')
+  if (process.platform === 'win32') return [process.execPath, [join(ROOT, 'scripts/windows-sandbox.mjs'), served ? 'serve' : 'check', command, join(DATA_DIR, 'work')]]
+  if (served) throw new Error('Private copies of a product need macOS or Windows for now')
   const bwrap = locate('bwrap')
   if (!bwrap) throw new Error('Checks run without network, and that needs bubblewrap. Install the package "bubblewrap" and run this again.')
   return [bwrap, ['--dev-bind', '/', '/', '--unshare-net', '--die-with-parent', '/bin/sh', '-c', command]]

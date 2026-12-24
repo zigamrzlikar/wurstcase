@@ -193,7 +193,7 @@ In **Settings → Before anything is built**, choose which plans need approval. 
 1. The agent works in a separate clone of the latest code on GitHub. If it can't find the problem or needs a decision, a new package or a deployment change, it stops and explains why.
 2. Wurstcase runs the available type checks, lint, tests and build without network access. On Linux this requires `bubblewrap`. If a check fails, Wurstcase checks the original code too. The agent gets one attempt to repair a new failure. If it still fails, there's no pull request. Python projects have no automatic checks yet.
 3. Wurstcase opens a draft for each changed repository on a `factory/…` branch. A linked issue in the same repository can close when you merge. Wurstcase never merges or force-pushes.
-4. For a browser retest, Wurstcase starts the changed app locally. This currently requires macOS. By default, the original persona tries the change if available. You can also choose an independent persona. A **Fixed** result needs reproducible steps and a screenshot. Wurstcase records the outcome on the finding and tries to add it to the PR. If there's no web page to try, the result is **Could not tell**.
+4. On macOS and Windows, Wurstcase can start the changed app locally for a [browser retest](safety.md#isolated-checks-and-retests). By default, the original persona tries the change if available. You can also choose an independent persona. A **Fixed** result needs reproducible steps and a screenshot. Wurstcase records the outcome on the finding and tries to add it to the PR. If there's no web page to try, the result is **Could not tell**.
 
 **Improve the fix** adds a commit based on the feedback. **Try it again** repeats just the retest. Both pick up changes you pushed to the branch. If you left edits in Wurstcase's clone, it saves them on a `kept/…` branch before updating.
 
@@ -201,7 +201,7 @@ You can also configure **Implement** to hand the task to Claude Code on the web.
 
 ## Personas that sign in
 
-A persona can visit a public URL or a local dev server. To try the product as a paying customer, use an [add-on](add-ons.md) that starts a private copy with a fresh test account. The built-in offline dev server currently requires macOS. Pick a plan for one visit in the persona panel or set a default in the project settings.
+A persona can visit a public URL or a local dev server. To try the product as a paying customer, use an [add-on](add-ons.md) that starts a private copy with a fresh test account. The built-in offline dev server runs on macOS and Windows. Pick a plan for one visit in the persona panel or set a default in the project settings.
 
 ## Personas that bring in others
 

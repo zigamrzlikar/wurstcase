@@ -30,6 +30,14 @@ You can allow writes per project. [Testbeds](add-ons.md) allow writes so a perso
 
 These rules apply to the browser. Your server can still write to a database or send an email while handling a read. Check your environment before you run the app.
 
+## Isolated checks and retests
+
+When Wurstcase checks a proposed change, it runs the project's scripts in a disposable copy. macOS allows local connections only. Linux uses `bubblewrap` for offline checks and doesn't support starting the changed app for a browser retest.
+
+On Windows, Wurstcase uses Windows PowerShell and an AppContainer with no network capabilities. It copies Node and npm into the working folder. The browser reaches the app through a local relay. Wurstcase doesn't change your firewall or give the app access to other services running on your computer.
+
+Use a Node installation that includes npm and install the project's dependencies before running checks. Scripts that depend on a global tool, a separate local database or a package download may fail inside the container.
+
 ## What happens to requests and notes
 
 Wurstcase marks imported ticket and customer text as outside input in prompts. It disables web search for the local agent implementing an outside request. The draft pull request links back to the source when available and leaves the original ticket body out of the description.

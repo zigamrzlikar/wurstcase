@@ -49,7 +49,7 @@ Approving an item and approving its [implementation plan](guide.md#a-plan-before
 
 A local agent works in a separate clone and Wurstcase runs the [project checks](guide.md#from-a-finding-to-a-fix). If you choose Claude Code on the web, Wurstcase asks it to run the checks and looks for a marker in the pull request description. Both routes aim for a draft pull request. You decide whether to merge it.
 
-**Send a message** can notify you on this computer, in Slack or Discord, or via a webhook. Wurstcase stores webhook addresses in the macOS Keychain or Linux keyring. Without a Linux keyring it uses a file readable only by your user account.
+**Send a message** can notify you on this computer, in Slack or Discord, or via a webhook. Wurstcase stores webhook addresses [alongside your connection tokens](setup.md#where-things-are-kept).
 
 ### If you're working on the editor
 

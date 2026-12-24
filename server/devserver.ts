@@ -1,9 +1,10 @@
-import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import * as http from 'node:http'
 import * as https from 'node:https'
 import { createServer } from 'node:net'
 import { basename, join } from 'node:path'
+import { stopWindowsTree } from './process-tree.ts'
 import { DATA_DIR } from './config.ts'
 import { copy, isolatedEnv, offline } from './system.ts'
 
@@ -42,14 +43,7 @@ const windows = process.platform === 'win32'
 function stopTree(child: ChildProcess) {
   const pid = child.pid
   if (!pid) return
-  if (windows) {
-    if (child.exitCode !== null || child.signalCode !== null) return
-    const taskkill = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe')
-    execFile(taskkill, ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 5000 }, error => {
-      if (error && child.exitCode === null && child.signalCode === null) child.kill()
-    })
-    return
-  }
+  if (windows) return stopWindowsTree(child)
   const kill = (s: NodeJS.Signals) => { try { process.kill(-pid, s) } catch {} }
   kill('SIGTERM')
   setTimeout(() => kill('SIGKILL'), 4000).unref()
@@ -71,7 +65,10 @@ export async function startDev(command: string, cwd: string, signal: AbortSignal
     if (stopped) return
     stopped = true
     signal.removeEventListener('abort', stop)
-    stopTree(child)
+    // The AppContainer supervisor watches this launcher and closes its job
+    // and profile on exit. Leave the supervisor alive to finish cleanup.
+    if (windows && opts.offline) child.kill()
+    else stopTree(child)
   }
   signal.addEventListener('abort', stop, { once: true })
   let out = ''

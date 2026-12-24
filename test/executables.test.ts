@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { say } from '../server/agents/shared.ts'
 import { executable, locate } from '../server/config.ts'
 
@@ -54,6 +55,35 @@ for (const [agent, cli] of [['claude', '@anthropic-ai/claude-code/cli.js'], ['co
       signal: new AbortController().signal, onEvent: () => {},
     }, { crew: { agent, model: '', effort: '' }, maxCost: 1 })
     assert.deepEqual(result.output, { prompt })
+  })
+
+  test(`cancelling ${agent} stops the launcher and its child with inherited pipes`, { timeout: 20_000 }, async t => {
+    const dir = tools(t), launcher = join(dir, 'launcher.cjs'), controller = new AbortController()
+    // The launcher forwards signals on Unix. On Windows only the process tree shutdown reaches the child.
+    writeFileSync(launcher, `
+      const child = require('node:child_process').spawn(process.execPath, ['worker.cjs'], {stdio:'inherit'})
+      process.on('SIGTERM', () => child.kill())
+    `)
+    writeFileSync(join(dir, 'worker.cjs'), `
+      const text = String(process.pid)
+      console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } }))
+      console.log(JSON.stringify({ type: 'item.started', item: { type: 'command_execution', command: text } }))
+      setTimeout(() => process.exit(), 15000)
+    `)
+    const { AGENTS } = await import('../server/agents/index.ts')
+    let pid = 0, started = 0
+    await assert.rejects(AGENTS[agent].run(launcher, {
+      cwd: dir, prompt: 'wait', system: '', schema: {}, tools: [], signal: controller.signal,
+      onEvent: (_, text) => { pid = Number(text.replace(/^run /, '')); started = Date.now(); controller.abort() },
+    }, { crew: { agent, model: '', effort: '' }, maxCost: 1 }), /Cancelled/)
+    assert.ok(pid > 0 && Date.now() - started < 10_000, 'child did not release its pipes on cancellation')
+    // Windows may close the pipe just before the worker disappears from the process table.
+    for (let i = 0; i < 40; i++) {
+      try { process.kill(pid, 0) }
+      catch (e) { assert.equal((e as NodeJS.ErrnoException).code, 'ESRCH'); return }
+      await sleep(50)
+    }
+    assert.fail('worker still running after cancellation')
   })
 }
 

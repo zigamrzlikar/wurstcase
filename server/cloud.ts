@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { executable } from './config.ts'
+import { stopTool } from './process-tree.ts'
 import { AGENTS, ready } from './agents/index.ts'
 import { findings } from './db.ts'
 import { closes, designText } from './fix.ts'
@@ -25,12 +26,23 @@ export function sessionUrl(said: string): string | null {
 }
 
 const start = (prompt: string, cwd: string, signal: AbortSignal) => new Promise<{ code: number | null; said: string }>((resolve, reject) => {
+  signal.throwIfAborted()
   const bin = AGENTS.claude.find()
   if (!bin) return reject(new Error('Claude Code is not installed'))
-  const child = spawn(...executable(bin, ['--cloud', prompt]), { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], signal, timeout: 300_000 })
-  let said = ''
+  const child = spawn(...executable(bin, ['--cloud', prompt]), { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  let said = '', late = false
+  const stop = () => stopTool(child)
+  const timer = setTimeout(() => { late = true; stop() }, 300_000)
+  signal.addEventListener('abort', stop, { once: true })
   for (const s of [child.stdout, child.stderr]) s.on('data', d => { said = (said + d).slice(-20_000) })
-  child.on('error', reject); child.on('close', code => resolve({ code, said: said.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '') }))
+  child.on('error', reject)
+  child.on('close', code => {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', stop)
+    if (signal.aborted) return reject(signal.reason)
+    if (late) return reject(new Error('Timed out waiting for Claude Code to start the cloud session'))
+    resolve({ code, said: said.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '') })
+  })
 })
 
 export async function cloudFix(c: Ctx, f: Finding): Promise<StageResult> {

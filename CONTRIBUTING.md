@@ -23,6 +23,14 @@ For a real run with a separate database and port, use
 FACTORY_DATA="$(mktemp -d)" FACTORY_PORT=4500 npm start
 ```
 
+In PowerShell, use a temporary folder for this session.
+
+```powershell
+$env:FACTORY_DATA = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+$env:FACTORY_PORT = '4500'
+npm start
+```
+
 Open [localhost:4500](http://localhost:4500). This starts a fresh Wurstcase instance, but your agent can still use your subscription. Check [what gets sent out](docs/safety.md) before adding a project.
 
 ## Where things are

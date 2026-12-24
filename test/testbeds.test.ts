@@ -1,11 +1,15 @@
-import './setup.ts'
+import { tmp } from './setup.ts'
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { createHash, createPublicKey, createVerify } from 'node:crypto'
 import { get, request } from 'node:https'
 import { test } from 'node:test'
 import { startDev } from '../server/devserver.ts'
 import { tierFor, tiersOf } from '../server/testbeds/index.ts'
-import { MAC, offline } from '../server/system.ts'
+import { MAC, offline, isolatedEnv } from '../server/system.ts'
 import { certificate, example, identityProvider } from '../server/testbeds/standin.ts'
 
 const call = (url: string, form?: string) => new Promise<{ status: number; headers: any; body: string }>((resolve, reject) => {
@@ -21,12 +25,31 @@ test('personas cover every plan before one repeats, and a chosen plan wins', () 
   assert.equal(tierFor(tiersOf({ repos: [{ name: 'other', path: '/x' }] }), 'pro', 0), undefined)
 })
 
-test('a private copy cannot leave this computer and never sees keys from it', async () => {
-  if (!MAC) return assert.throws(() => offline('true', true), /macOS/)
+test('a private copy cannot leave this computer and never sees keys from it', { timeout: 120_000 }, async () => {
+  if (!MAC && process.platform !== 'win32') return assert.throws(() => offline('true', true), /macOS or Windows/)
   process.env.SECRET_FROM_HOME = 'leak'
   const program = `const h=require('http');h.createServer(async(q,r)=>{let out;try{await fetch('https://example.com',{signal:AbortSignal.timeout(4000)});out='reached'}catch{out='refused'};r.end(JSON.stringify({out,secret:process.env.SECRET_FROM_HOME??null,given:process.env.GIVEN}))}).listen(process.env.PORT,'127.0.0.1',()=>console.log('http://localhost:'+process.env.PORT))`
-  const dev = await startDev(`node -e "${program}"`, process.cwd(), new AbortController().signal, { offline: true, env: { GIVEN: 'yes' } })
-  try { assert.deepEqual(await (await fetch(dev.url)).json(), { out: 'refused', secret: null, given: 'yes' }) } finally { dev.stop(); delete process.env.SECRET_FROM_HOME }
+  const cwd = join(tmp, 'data/work/10/private app')
+  mkdirSync(cwd, { recursive: true })
+  writeFileSync(join(cwd, 'app.cjs'), program)
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({ scripts: { dev: 'node app.cjs' } }))
+  const dev = await startDev('npm run dev', cwd, new AbortController().signal, { offline: true, env: { GIVEN: 'yes' } })
+  try {
+    const body = await (await fetch(dev.url, { signal: AbortSignal.timeout(10_000) })).json()
+    assert.deepEqual(body, { out: 'refused', secret: null, given: 'yes' })
+  } finally { dev.stop(); delete process.env.SECRET_FROM_HOME }
+})
+
+if (process.platform === 'win32') test('isolated npm runs checks and propagates failures', { timeout: 120_000 }, async () => {
+  const cwd = join(tmp, 'data/work/11/check project')
+  mkdirSync(cwd, { recursive: true })
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({ scripts: { test: 'node check.cjs' } }))
+  writeFileSync(join(cwd, 'check.cjs'), "console.log('ran the project check'); process.exitCode = 7")
+  await assert.rejects(promisify(execFile)(...offline('npm run test'), { cwd, env: isolatedEnv() }), (e: any) => {
+    assert.match(e.stdout, /ran the project check/)
+    assert.equal(e.code, 7)
+    return true
+  })
 })
 
 test('the sign-in stand-in returns only to the product, and each code works once with its own verifier', async () => {
