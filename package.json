@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A local factory for your software projects: it reads, documents and plans them, sends personas through them and opens draft pull requests, with the coding agent you already have.",
+  "description": "A second opinion on what to build next. Wurstcase ranks ideas, user requests and bugs across your projects by impact, evidence and effort. Runs locally with Claude Code or Codex.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

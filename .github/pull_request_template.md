@@ -1,6 +1,8 @@
-## What changes, and why
+## What changed and why?
 
-## How you tried it
+<!-- A before and after example is especially helpful if the backlog order changes. -->
 
-- [ ] `npm run typecheck && npm test` pass
-- [ ] It keeps the points under "Things to keep" in CONTRIBUTING.md
+## How did you check it?
+
+- [ ] I ran `npm run typecheck` and `npm test`.
+- [ ] I checked [Things to keep](https://github.com/zigamrzlikar/wurstcase/blob/main/CONTRIBUTING.md#things-to-keep) in the contributing guide.

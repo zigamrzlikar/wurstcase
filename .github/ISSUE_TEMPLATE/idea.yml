@@ -1,14 +1,16 @@
-name: Something is missing
-description: An idea or a wish
+name: Suggest a change
+description: Tell me what you were trying to do and where Wurstcase fell short.
 labels: [enhancement]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: What do you want to get done?
-      description: The situation you were in. How to solve it can come later.
+      label: What were you trying to do?
+      description: A specific example helps. Please leave out private code and customer details.
+      placeholder: I wanted to see which feature requests came from more than one customer.
     validations: { required: true }
   - type: textarea
     id: idea
     attributes:
-      label: Do you have an idea how it could work?
+      label: How would you like it to work?
+      description: Leave this blank if you're still figuring that out.

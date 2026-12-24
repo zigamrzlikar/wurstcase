@@ -1,28 +1,39 @@
 # Connections, sign-in and data
 
+I'd start with one project and leave the integrations alone for the first run. Once you've seen what Wurstcase thinks you should build, bring in the things people have actually asked for and see how the order changes.
+
 ## Connect your tools
 
-Settings, Connections has one line for each tool. None is needed to start.
+Open **Settings → Connections**. You can use any of these independently.
 
-| Tool | How you connect it |
-| --- | --- |
-| GitHub | **Sign in** shows a code to enter on GitHub. It needs [`gh`](https://cli.github.com), which keeps the sign-in. If `gh` is signed in already, there is nothing to do. |
-| Linear | **Sign in** opens Linear, where you allow it. The first time you may be asked to create the app there: the form is filled in, and you copy its client ID back. A personal API key works too. |
-| Jira | An API token. Atlassian's own sign-in needs a secret, and an open source program has no place to hide one. |
+| Tool | What it's for | How to connect it |
+| --- | --- | --- |
+| GitHub | Bring issues into the backlog and open draft pull requests. | Install [`gh`](https://cli.github.com). If you're already signed in, you're done. Otherwise, click **Sign in with GitHub** and enter the code on GitHub. |
+| Linear | Bring in issues and send findings back to your team. | Click **Sign in with Linear**. If prompted, open the prefilled form, create the app and paste its client ID into Wurstcase. You can also choose **Use a key** and paste a personal API key. Pick a team in each project's Linear step. |
+| Jira Cloud | Bring issues into the backlog. | Open **Another tool → Jira**. Enter your site address, the email you use for Jira and an API token. Click **Try it and add**. |
 
-Linear returns only to the address its app was made for, so with another `FACTORY_PORT` you need an app of your own (`FACTORY_LINEAR_CLIENT`) or a key.
+To see the requests in your backlog, add **Bring in requests** to the project's workflow and choose the source. You can also bring them in from **Build**.
+
+If you change `FACTORY_PORT`, check the callback URL in your Linear app. It needs to match `http://localhost:<port>/oauth/linear`. You can set `FACTORY_LINEAR_CLIENT` to your own app's client ID or use a personal API key instead.
 
 ## Your subscription and your sign-in
 
-- For the agent, the factory has no sign-in of its own. It starts the agent's official program as you installed it. It never reads, stores or passes on your credentials.
-- If the agent would bill an API account, no job starts until you allow that in Settings.
-- Jobs count towards your plan's limits like your own work. Scheduled jobs are off until you turn them on, and wait once 70% of the weekly allowance is used.
-- You use the agent under your own agreement with its provider. Plans are meant for ordinary, individual use, so read the terms before you leave many jobs running: [Claude Code](https://code.claude.com/docs/en/legal-and-compliance), [Codex](https://learn.chatgpt.com/docs/auth). Those rules can change.
+Sign in to Claude Code or Codex the way you normally would. Wurstcase starts the command-line tool you installed. You don't need a Wurstcase account or a separate copy of your agent's credentials.
+
+A job uses the same allowance as work you give the agent yourself. If Wurstcase detects API billing, it waits until you enable **Allow API billing** in **Settings → Agents**. To use your subscription instead, remove the API key from the environment and sign in with your plan.
+
+Scheduled jobs are off by default. Under **Settings → Limits**, you can turn them on and choose when to stop scheduling. The default is 70% of your weekly allowance. Wurstcase can only apply that limit when the agent reports current usage.
+
+Check the terms for your [Claude Code](https://code.claude.com/docs/en/legal-and-compliance) or [Codex](https://learn.chatgpt.com/docs/auth) plan before scheduling regular runs.
 
 ## Where things are kept
 
-State is in `data/` when you run from a clone that already has it there, and otherwise in `~/.wurstcase`. `FACTORY_DATA` picks another folder and `FACTORY_PORT` another port. Tokens are in the macOS Keychain or the Linux keyring. Without a keyring they go to a file in the data folder that only you can read.
+Wurstcase stores your projects, findings, plans and screenshots in `~/.wurstcase`. If your checkout already has a `data/factory.db` file, it keeps using `data/`. Set `FACTORY_DATA` to choose another folder and `FACTORY_PORT` to change the default port of `4400`.
+
+Wurstcase stores connection tokens in the macOS Keychain or the Linux keyring. On Linux without a usable `secret-tool` and D-Bus session, it writes them to `secrets.json` in the data folder. That's a plain text file with permissions set to `0600`. Keep it out of Git.
+
+See [Safety](safety.md) for what your agent and connected services receive.
 
 ## Start it at login
 
-`npm run autostart` starts the factory at login and keeps it running; `npm run autostart -- off` undoes that.
+Run `npm run autostart` to start Wurstcase at login and restart it if it crashes. Run `npm run autostart -- off` to turn that off. Starting Wurstcase at login leaves your scheduling settings alone.

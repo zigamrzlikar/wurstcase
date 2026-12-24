@@ -1,14 +1,18 @@
-# Guide
+# Deciding what to build next
 
-Everything the factory does, in detail. New here? Start with the [README](../README.md).
+In the [demo](../README.md#try-the-demo), saving your place in a knitting pattern scores 78. A bug that lets two people pay for the same pick-up slot at a bakery scores 77.
+
+If I'm opening the bakery tomorrow morning, the scarf can wait.
+
+I built Wurstcase because I wanted a second opinion on my backlog. The useful bit is being able to click either score, see where it came from and work out whether I agree.
 
 - [How it works](#how-it-works)
-- [Choose who does the work](#choose-who-does-the-work)
-- [Workflows](#workflows)
-- [Early products](#early-products)
-- [Design reviews](#design-reviews)
-- [Working from evidence](#working-from-evidence)
 - [One backlog](#one-backlog)
+- [Early products](#early-products)
+- [Working from evidence](#working-from-evidence)
+- [Design reviews](#design-reviews)
+- [Workflows and presets](#workflows)
+- [Choose who does the work](#choose-who-does-the-work)
 - [A plan before code](#a-plan-before-code)
 - [From a finding to a fix](#from-a-finding-to-a-fix)
 - [Personas that sign in](#personas-that-sign-in)
@@ -16,166 +20,195 @@ Everything the factory does, in detail. New here? Start with the [README](../REA
 
 ## How it works
 
+Open a project to see its workflow. **Discover** looks for things worth working on. A *finding* can be a missing feature, a bug or a suggestion. The backlog puts those findings alongside requests from people who use your product.
+
+**Build** is where you take a closer look at a proposal, approve a plan or review a draft pull request. You can use Discover on its own and do the work yourself.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/discover-dark.webp">
-  <img alt="A project drawn as a workflow, from reading the code to personas, rivals and design" src="../assets/readme/discover-light.webp">
+  <img alt="Crumbline’s workflow branches into browser visits, competitor research and design reviews after the code analysis." src="../assets/readme/discover-light.webp">
 </picture>
-
-The factory has two halves, and every project shows both:
-
-- **Discover** finds out what is worth building: it reads the code, sends personas, studies the market and proves what it found. You decide what to keep.
-- **Build** works on what you decided, whether the factory found it or somebody asked for it in GitHub, Linear or another tool. The Build page is one list with what needs you first: drafts to review, plans to approve and new requests, then what is being built, ready and merged.
-
-The jobs of Discover:
-
-| Step | What it does | Uses the agent |
-| --- | --- | --- |
-| Index | Files, stack, scripts, tests, git activity | No |
-| Analyse | The idea, how much of its core works, features and their real state, risks, readiness score, personas | Yes, reads the code |
-| Document | Overview page, also saved to your notes if you chose a folder | Yes |
-| Missing core features | What the idea still needs before it is real, in the order to build it | Yes, reads the code |
-| Launch plan | Phases and tasks, also saved to your notes. For an early product it is a build plan | Yes |
-| Personas | Each opens the product in a browser and tries to reach a goal | Yes |
-| Competitors | Web research with a source for every claim | Yes, web only |
-| Improve UX | Works out what experience this kind of product needs, then does the main task and judges it against that | Yes |
-| Improve visual design | Judges the look from screenshots at desktop and phone size, says whether it is generic or looks AI-made, and gives a direction | Yes |
-
-Each project reads its code from your folder, uncommitted work included, or from GitHub (project settings, "Read from"). GitHub means the newest of main, master and develop, in a clone the factory keeps for itself under `clones` in its data folder; your checkout is not touched.
-
-Once you turn scheduled jobs on, the default per project is: the workflow every 7 days if there are new commits, personas every 7 days, competitors every 30 days. Both can be changed in the UI. Scheduled jobs only run while the factory runs; missed ones start when it opens again.
-
-## Choose who does the work
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/building-dark.webp">
-  <img alt="Two agents on the workflow: one is fixing a bug, the other waits for its turn" src="../assets/readme/building-light.webp">
-</picture>
-
-In Settings you choose the agent, the model and the effort, once for Discover and once for Build. Any step can have its own, and so can a single finding when you press Build.
-
-While agents build, each one has a card on the project's workflow with what it works on, its model and what it is doing now. Open a card to see every step it took. A project runs one job at a time, so other cards wait their turn; different projects run side by side.
-
-When a job has ended, its panel opens the whole conversation in Claude Code or Codex, where you can go on from there. On other systems than macOS you copy the command. Some limits come from those programs:
-
-- You can follow a running job here, not in the other program.
-- Conversations started by the factory are not in the list of Claude Code's `/resume`. They open by their id, which the factory passes on.
-- Visits that hold a test sign-in are not saved, so they cannot be opened.
-
-## Workflows
-
-The main page draws every project as a workflow, and "Run workflow" follows that drawing. Until you change it, a project uses the one the factory suggests for it: an early product gets its missing core features and a build plan, a product with plans checks that they deliver, one that works from evidence proves its findings and sends personas again while proof is thin.
-
-"Edit" on a project lets you add, connect, repeat and remove steps. Changes are saved at once, with undo.
-
-You can drag the nodes, draw a line from the dot of one step to another, or let go on an empty spot to put a new step there. Moving a node does not change the workflow. Every step has its own settings: effort, cost limit, and what fits the job, such as where the design jobs look for ideas.
-
-- **Factory jobs** are the ones in the table above. A job can appear more than once, with its own wish, people and number of rounds.
-- **Your own step** is a task in your words. The agent reads the code or researches the web, and its findings join the others.
-- **Decisions** split the way. One can follow a number (readiness, new commits, open findings and so on), let the agent choose from the reports, or stop and ask you. An answer may lead back to an earlier step, as often as you allow. "Sort by type" sends bugs one way and features another, several ways at once.
-- **From the backlog** agents can take over: pick findings, let you vote on designs, implement them on this computer, or in the cloud with Claude Code, as draft pull requests, try the change and send a message. "A way for each type of work" adds a ready-made route for bugs, features, design and the rest. Put an approval or a pause before anything is built, and choose which sources it takes from. Nothing is ever merged.
-- **Requests from other tools** come in with a "Bring in requests" step, or by hand on the Build page. GitHub issues and Linear work without further setup once `gh` is signed in and Linear is connected. Connect Jira Cloud, an [add-on](add-ons.md) or any address that answers with a JSON list in Settings. Scripts on this computer can hand items in with `POST /api/projects/<id>/items` and `{"source": "My tool", "items": [{"title": "…", "text": "…", "type": "bug"}]}`. What outsiders ask for is not built until you keep it, unless you allow that on the Implement step.
-- **Votes** show two designs at a time. The winner meets the next one until one is left, and you can hand in your own or ask for another.
-
-A step can be skipped if it ran recently. If one fails, what follows waits until you press Continue, unless the step is set to go on anyway.
-
-### Presets
-
-"Presets" on each half replaces its steps with a ready-made set and leaves the other half as it is. You can undo it and change every step afterwards.
-
-| Discover | Build |
-| --- | --- |
-| Requests only | By hand |
-| Quick look | Quick wins |
-| Market first | Pick, vote, build, try |
-| Design review | A way for each type |
-| Fits this project | Everything, with your yes |
-| Everything | |
-
-Most steps have presets of their own, such as quick, usual and thorough. Their settings offer choices, often from the project itself, such as its GitHub labels.
-
-## Early products
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/core-dark.webp">
-  <img alt="The step that lists which core features are missing, in the order to build them" src="../assets/readme/core-light.webp">
-</picture>
-
-The analysis says what the product is meant to do and which features that idea cannot do without. A product counts as early while it is an idea or a prototype and less than 70% of those core features work. Then:
-
-- "Missing core features" lists what to build next, in order, each with the smallest version that counts and how to tell it is done. They are findings with a "Core feature" mark, so they can be kept, fixed and sent to Linear like any other.
-- Findings that only polish what is there are set aside under "Once the core works" on the Findings page. "Do it now" brings one back. All of them return when the product is no longer early.
-- Personas and competitors do not report that a known core feature is missing. Design reviews, launch checks and growth wait.
-
-In the project settings, "Idea and stage" takes the idea in your own words and lets you decide the stage yourself.
-
-## Design reviews
-
-Projects with a web page are suggested both design steps. They share one piece of research, kept for a month: what kind of product it is, when people use it, what they need from it, and references. The research never gets the product's name.
-
-Real screens come from Mobbin's public pages, which allow assistants. Dribbble and X turn automated visitors away, so from those two only what a web search shows is used. What was learned from where is in the step's "What it needs" tab.
-
-A sign of AI-made design counts only if it has no reason in the product, and "obvious" needs several together. Changes become findings, so they can be kept, fixed and retested like any other. Two decisions can use the results: the visual design score and the share of user needs that are met.
-
-## Working from evidence
-
-Turn on "Work from evidence" in a project's setup. Then:
-
-1. **Real complaints** reads critical App Store reviews, Hacker News comments and public pages about similar products. A quote is kept only if its words are really in the source, and a problem only if at least two people wrote about it. Reviewer names are not saved. Sites that refuse automated readers, such as Trustpilot, are left alone.
-2. **Personas** are built from those people and test whether your product has the same problems. The invented ones stay in the setup and can still be sent by hand.
-3. **Proof** repeats every finding, in the product and in its code, ten at a time. Only what holds up is listed. Guesses, housekeeping and what turned out wrong are in the evidence filter on the Findings page.
-
-The five to read first are the proven problems that do the most harm to the most people. Real complaints settle close calls. Automatic sending to Linear covers proven findings only.
 
 ## One backlog
 
+Open **Discover → Backlog**. Leave **All projects** selected to compare projects, or pick the ones you have time for this week. You can also filter by who asked for the work.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/backlog-dark.webp">
-  <img alt="One ranked list of findings and requests from three projects" src="../assets/readme/backlog-light.webp">
+  <img alt="The backlog shows each item’s source, score and status across Loopstitch, Crumbline and Mossbook." src="../assets/readme/backlog-light.webp">
 </picture>
 
-**Discover, Backlog** is one list of everything that could be built next: what the factory found, GitHub and Linear issues, and requests from other tools. Each item has a score from 0 to 100, and a click on it says why:
+Click a score to see how Wurstcase arrived at it.
 
-- **Impact**, up to 50: what it costs the person who meets it, and how many do.
-- **Evidence**, up to 30: whether it was proven, and how many people asked for it.
-- **Effort**, up to 20: a small job gets the most. A request has no size until an agent has planned it, so it gets half.
+| Part | Points | What counts |
+| --- | ---: | --- |
+| Impact | Up to 50 | How serious the problem is and how many people run into it. If that information is missing, Wurstcase uses the estimated severity or whether the product needs the feature to work. |
+| Evidence | Up to 30 | Whether the agent could reproduce the problem, whether it's a core feature and how many people asked for it. |
+| Effort | Up to 20 | A small job gets 20, a medium one gets 10 and a large one gets 0. A request gets 10 until the agent has a plan and a size estimate. |
 
-Two reports in one project whose titles say the same become one item. Titles that are only alike are shown under "The same thing?", where you merge them or keep both. You can also tick items and merge them by hand, and take them apart again; the factory then leaves them apart. A merged request never counts as your yes, and its text is not given to the agent that builds. If it was an issue of the same GitHub repository, the pull request closes it too.
+In Loopstitch, saving the current row and adding your own pattern both get 43 for impact and 15 for evidence. Saving a number in the browser is small enough to earn all 20 effort points. Importing a pattern and splitting it into editable rows gets none. That's the entire difference between 78 and 58.
 
-The "Pick findings" step takes from the top of this list.
+### Bring in requests
+
+[Connect GitHub, Linear or Jira Cloud](setup.md#connect-your-tools), then add **Bring in requests** to the workflow or run it from **Build**. You can also enter a request yourself, connect a JSON feed in Settings or write an [add-on](add-ons.md).
+
+A local script can send a request to `POST /api/projects/<id>/items`. Set `Content-Type` to `application/json` and use a body like this one.
+
+```json
+{
+  "source": "Support",
+  "items": [
+    {
+      "title": "Order bread for the whole week",
+      "text": "I buy the same loaf every morning. Let me choose the days.",
+      "type": "feature"
+    }
+  ]
+}
+```
+
+Wurstcase can combine matching titles within a project. If the titles are similar, **The same thing?** lets you decide. You can also select items and choose **Merge into one**. If you've combined two different requests by mistake, expand the score and choose **Take apart**. Wurstcase remembers to keep them separate.
+
+Merging reports doesn't approve the work. By default, an outside request waits until you keep it, approve the selection or choose a design. You can change that behaviour on the **Implement** step. Wurstcase treats imported text as data and leaves the text of secondary reports out of the implementation prompt.
+
+## Early products
+
+If Loopstitch can count rows but forgets which one you were on as soon as you close the app, I'd start there. A better colour scheme can wait.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/core-dark.webp">
+  <img alt="Loopstitch needs to save the current row. The first version passes when the same row appears after a reload." src="../assets/readme/core-light.webp">
+</picture>
+
+**Analyse** compares what the product promises with what the code does. By default, Wurstcase treats an idea or prototype as early while fewer than 70% of its core features work. You can describe the product in your own words and override the stage under **Idea and stage** in the project settings.
+
+**Missing core features** suggests a build order, the smallest useful version of each feature and a way to check it. These items carry the **Core feature** label. You can keep them, build them or send them to Linear.
+
+The suggested workflow postpones design reviews, launch checks and growth work. It also asks personas and competitor research to skip gaps you already know about. Smaller improvements wait under **Findings → Once the core works**. Choose **Do it now** to bring one back early. The rest return when the project leaves the early stage.
+
+## Working from evidence
+
+A complaint about another app gives you something to check in yours. It tells you very little about how often your own customers run into it.
+
+Turn on **Work from evidence** in the project settings to follow up.
+
+1. **Real complaints** looks at critical App Store reviews, Hacker News comments and public pages about similar products. Wurstcase checks quotes against the source, requires at least two people to mention the same problem and leaves out reviewer names. It skips sites that block automated access.
+2. **Personas** are simulated users. Wurstcase gives them goals based on those complaints and checks what happens in your product. You can still run the original personas by hand.
+3. **Proof** checks up to ten findings per run against the code and, when available, the running app. Use the evidence filter in **Findings** to see guesses, housekeeping, unchecked items and reports that didn't hold up.
+
+The first five proven findings in this view reflect harm, reach and supporting complaints. The backlog also considers effort, so the order can differ. With this setting on, only proven findings qualify for automatic export to Linear.
+
+## Design reviews
+
+For a web app, **Improve UX** tries the main task and checks whether the experience meets the user's needs. **Improve visual design** looks at desktop and phone screenshots. If the agent calls something generic or AI-made, it needs to explain which choices don't fit the product. A single design choice isn't enough for an “obvious” verdict.
+
+Both steps use the same research for 30 days by default. You can change the sources or the reuse period. The agent searches by product category and can open public Mobbin examples and sites you specify. For Dribbble and X it uses search results only. Open **What it needs** to see the references.
+
+Suggested changes go into the backlog. A workflow can branch on the visual design score or the percentage of user needs the app meets.
+
+## Workflows
+
+I'd start with **Requests only** if I already had a pile of issues to sort through. If I had a prototype and no users, I'd start with **Fits this project** and check whether Wurstcase understood the idea.
+
+### Presets
+
+Open **Presets** on either side of the workflow. Changing one side leaves the other alone. You can edit the result or undo the change.
+
+| Discover | What it does |
+| --- | --- |
+| Requests only | Imports requests without running research. |
+| Quick look | Reads the code and runs a short round of persona visits. |
+| Market first | Looks at competitors and complaints before drafting a plan. |
+| Design review | Reviews the experience and visual design, then runs persona visits. |
+| Fits this project | Uses the suggested steps for the product's stage, platform and plans. |
+| Everything | Adds more research and checks. This uses the most of your agent allowance. |
+
+| Build | What it does |
+| --- | --- |
+| By hand | Waits for you to press **Build** on a finding. |
+| Quick wins | Picks up to three small jobs for draft pull requests. |
+| Pick, vote, build, try | Lets you choose designs and sends personas to try the changes. |
+| Approve, then build | Shows you a shortlist. Only the items you approve go ahead. |
+| A way for each type | Routes bugs, features and design changes through different steps. |
+| Everything, with your yes | Adds an independent review, approval and a comparison with the original. |
+
+### Change the steps
+
+Open **Edit** on a project. Drag from the dot on a step to another step, or drop it on empty space to add one. Moving a card only changes the layout. Edits save immediately and you can undo them. **Run workflow** follows the connections.
+
+| Step | What you get |
+| --- | --- |
+| Index | A list of files, languages, scripts, tests and recent Git activity. This runs without an agent. |
+| Analyse | A comparison of the idea with the code, including features, risks, readiness and suggested personas. |
+| Document | A project overview, optionally saved to your notes. |
+| Launch plan | Phases and tasks, optionally saved to your notes. For an early product you get a build plan. |
+| Competitors | A web comparison with links to sources. |
+
+You can repeat a step with different instructions, personas, effort or cost limits. Many steps offer their own presets. A custom step can ask the agent to read the code or research a question online.
+
+**Decisions** can use a number, an agent's judgement or your answer. For example, check for new commits before repeating an analysis. You can limit how often a branch loops back, skip recent work or use **Sort by type** to run several branches. A failed step waits for **Continue** unless you've told it to carry on.
+
+**Pick findings** starts with the highest ranked items that match your filters. You can ask the agent to pick and explain its choices instead. Add a vote to compare two designs at a time. The winner faces the next option until you settle on one. You can submit your own design or ask for another.
+
+You can exclude sources, add a pause or ask for approval before the agent writes any code. Afterwards, you can have a persona try the change and get a notification when it's done. The [workflow notes](custom-workflows.md) explain what passes from one step to the next.
+
+### Code and schedules
+
+Under **Read from**, choose your local folder, including uncommitted changes, or GitHub. For GitHub, Wurstcase uses the most recently updated branch among `main`, `master` and `develop`. It keeps a separate copy under `clones` in its data folder.
+
+Scheduled jobs are off by default. Once enabled, the scheduler repeats jobs you've run at least once. When the last index is a week old, Wurstcase checks for new commits and reruns the workflow if it finds any.
+
+Persona visits repeat weekly. Competitor research and, if enabled, complaint research repeat every 30 days. You can change these intervals per project. Wurstcase checks for overdue jobs when you start it again.
+
+## Choose who does the work
+
+In **Settings**, choose the agent, model and effort separately for Discover and Build. You can override them for one step or a single finding.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/building-dark.webp">
+  <img alt="An agent is working on the bakery’s pick-up slots while a reminder feature waits its turn." src="../assets/readme/building-light.webp">
+</picture>
+
+Open a card to follow the job. Wurstcase runs one job per project at a time so two agents don't compete for the same dev server. Different projects can run in parallel.
+
+Once the job ends, you can continue a saved conversation in Claude Code or Codex. On macOS, open it from the job panel. Elsewhere, copy the command. Wurstcase supplies the conversation ID for Claude Code sessions that don't appear in the resume list. Conversations containing test credentials aren't saved.
 
 ## A plan before code
 
+One of the demo plans lets customers repeat their last bakery order. The agent can work out which files to change. Whether “the same again” includes yesterday's pick-up time is a question for the person running the bakery.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/build-dark.webp">
-  <img alt="The Build page, with a change to review and plans to approve at the top" src="../assets/readme/build-light.webp">
+  <img alt="The Build page puts pull requests to review, plans to approve and new requests first." src="../assets/readme/build-light.webp">
 </picture>
 
-Before an agent builds something, an agent reads the code and writes a plan: the approach, the steps, what to check when it is done, the files, the size, and a question if only you can answer it. Small plans go straight on to the build. Medium and large ones wait for you under **Build, Plan to approve**, where you say yes, ask for a change, or leave it.
+A plan covers the approach, files, steps, estimated size and how to check the result. By default, medium and large plans wait under **Build → Plan to approve**. A small plan also waits if it has a question or involves sign-in, permissions, payments, stored data or private information. You can approve it, request changes or leave it while other work continues.
 
-Choose which plans wait in Settings, under "Before anything is built": every plan, medium and large, only large, none, or no plans at all. As long as any plan waits, one with a question, or one that touches sign-in, payments, stored data or private data, waits whatever its size. In a workflow, the plans that wait do not hold up the rest. Improving a change that is already open needs no new plan. A plan is one more job, so it uses some of your subscription.
+In **Settings → Before anything is built**, choose which plans need approval. **Every plan**, **Medium and large** and **Only large** all keep the extra checks for sensitive changes and questions. **None** still writes a plan and proceeds automatically. **No plans** skips planning entirely. Planning uses your agent allowance. Updating an existing pull request skips the new plan.
 
 ## From a finding to a fix
 
-"Fix and open a draft pull request" on a finding does this:
+[Connect GitHub](setup.md#connect-your-tools) and choose **Fix and open a draft pull request** on a finding. Here's what happens when you build locally.
 
-1. **Fix.** The agent edits a private clone of the newest code on GitHub. Your folder is not touched. The project's own type check, lint, tests and build then run without network. A check that passed before and fails now goes back once for repair; if it still fails, no pull request is opened.
-2. **Draft pull request.** One per repository that changed, on a branch named `factory/…`. The factory never merges, and never forces a push.
-3. **Retest.** The persona who met the problem opens the changed product on the same kind of account and repeats the steps. "Fixed" needs steps and a screenshot. The answer is shown on the finding and written into the pull request.
+1. The agent works in a separate clone of the latest code on GitHub. If it can't find the problem or needs a decision, a new package or a deployment change, it stops and explains why.
+2. Wurstcase runs the available type checks, lint, tests and build without network access. On Linux this requires `bubblewrap`. If a check fails, Wurstcase checks the original code too. The agent gets one attempt to repair a new failure. If it still fails, there's no pull request. Python projects have no automatic checks yet.
+3. Wurstcase opens a draft for each changed repository on a `factory/…` branch. A linked issue in the same repository can close when you merge. Wurstcase never merges or force-pushes.
+4. For a browser retest, Wurstcase starts the changed app locally. This currently requires macOS. By default, the original persona tries the change if available. You can also choose an independent persona. A **Fixed** result needs reproducible steps and a screenshot. Wurstcase records the outcome on the finding and tries to add it to the PR. If there's no web page to try, the result is **Could not tell**.
 
-"Improve the fix" adds a commit using what the persona said, and "Try it again" repeats only the retest; both include what you pushed to the branch. If the code on GitHub does not have the problem, or the fix needs a decision, a package or a deployment setting, nothing is changed and the finding says why. When the request was a GitHub issue, the pull request says "Closes owner/name#12", so merging it closes the issue. Work you left in the factory's clone is kept on a branch named `kept/…` before the clone is updated. The project must be on GitHub, and you signed in to it under Settings, Connections. Python code has no automatic checks yet; the pull request says so.
+**Improve the fix** adds a commit based on the feedback. **Try it again** repeats just the retest. Both pick up changes you pushed to the branch. If you left edits in Wurstcase's clone, it saves them on a `kept/…` branch before updating.
+
+You can also configure **Implement** to hand the task to Claude Code on the web. The checks above describe the local path.
 
 ## Personas that sign in
 
-Personas open a project's public address or its dev server. To let them sign in, on each of your plans, write an [add-on](add-ons.md) that starts a private copy of your product. Every visit then gets a fresh copy with a made-up account. On macOS the copy cannot reach anything outside your computer and gets none of your keys.
-
-Pick a plan for one visit on the persona's panel, or for good in the project's setup.
+A persona can visit a public URL or a local dev server. To try the product as a paying customer, use an [add-on](add-ons.md) that starts a private copy with a fresh test account. The built-in offline dev server currently requires macOS. Pick a plan for one visit in the persona panel or set a default in the project settings.
 
 ## Personas that bring in others
 
-A persona can bring in somebody else, for a reason they would have in real life: to refer a friend, to invite a teammate or partner, to hand over to another role, or to ask for a second opinion. They use the product's own way, such as its referral link. The newcomer then opens that link in the same test copy, signed out and in their own browser, and reports whether the product knew who sent them. When the product has no way to do it, that is a finding.
+Suppose a customer invites a teammate. Opening the link in the customer's own browser would tell you very little about whether the invitation works.
 
-Each newcomer is a visit of their own, with its own cost and report, and is shown under whoever brought them in. The "Set up" tab of the Personas step holds the limits: 2 newcomers for the whole step and 1 for each persona, unless you change it, and 0 turns it off. A newcomer brings in nobody else, and nobody comes once the weekly limit in Settings is reached. A project without a web page has no newcomers.
+A persona can invite a guest through the product's own referral or invitation flow, hand a task to someone in another role or ask for a second opinion. The guest opens the link in a separate browser, signed out, on the same test copy. They check whether the product recognises the invitation. If there's no way to invite someone, the persona can report that too.
 
-The copy stays open until the last newcomer has left. After a restart of the factory it is gone, so a newcomer who still waited fails and says so.
+Each guest counts as a separate visit and appears under the host's report. Under **Personas → Set up**, the defaults allow two guests per step and one per persona. Set the total to zero to disable guests. Guests can't invite more guests. The weekly usage limit stops new guests, and projects without a web page can't use guests.
 
-To add a reason, add a line to `REASONS` in `server/guests.ts`.
+The test copy stays open until the last guest leaves. Restarting Wurstcase ends the copy, so any guest still waiting will fail with an explanation. To add another reason for inviting a guest, see `REASONS` in [server/guests.ts](../server/guests.ts).

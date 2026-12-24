@@ -1,22 +1,22 @@
-name: Something is broken
-description: It did not do what it should
+name: Report a bug
+description: Something broke, a score looks wrong or a workflow did something unexpected.
 labels: [bug]
 body:
   - type: textarea
     id: what
     attributes:
       label: What happened?
-      description: What you did, what you saw, and what you expected. Pictures help. Leave out private code, names and keys.
+      description: What did you do, what did you expect and what happened instead? If a ranking looks wrong, include the scores. Leave out private code, customer details and credentials.
     validations: { required: true }
   - type: dropdown
     id: agent
     attributes:
-      label: Which agent?
-      options: [Claude Code, Codex, None or does not matter]
+      label: Which agent were you using?
+      options: [Claude Code, Codex, Both, No agent or unsure]
     validations: { required: true }
   - type: input
     id: system
     attributes:
-      label: System and Node version
+      label: Operating system and Node.js version
       placeholder: macOS 27, Node 24.4
     validations: { required: true }

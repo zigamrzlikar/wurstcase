@@ -1,14 +1,41 @@
 # Safety
 
-What the agents, the personas and the factory itself may do.
+Before I point Wurstcase at a project, I check two things. Am I happy for my coding agent to read this code? And which database does the app connect to when I run it locally?
 
-- **Claude Code** jobs run `claude -p --restricted`: no shell, reads only inside the project. **Codex** reads files with commands, so its jobs run in its own sandbox: no network for commands, the project and system programs only, though temporary folders can be read too. Your own plugins, hooks and settings stay out of both.
-- Only a fix can write files, inside its own clone, and it may not change packages, CI, deployment or environment files. `.env` and key files are denied.
-- An agent reads your code and sends what it reads to its provider, as when you use it yourself.
-- Personas run the project from a temporary copy, so dev servers cannot write into the project folder. The copy uses the project's own `.env`.
-- The persona browser stays on the product's site and blocks every request that is not a read, unless you allow writes for that project. This covers requests from the page, not what the product's server does by itself while handling a read.
-- The persona browser refuses to type an email address that could belong to a real person. Only made-up ones, such as those under example.com, get through.
-- The server listens on 127.0.0.1 and refuses requests from other sites.
-- Findings go to Linear one by one when you send them, unless you turn on automatic sending for a project.
-- Text from customers and tickets is marked as data in every prompt, never reaches an implementing agent that can search the web, and is not copied into pull requests.
-- Notes written by people are never edited. The factory owns `factory-overview.md` and `factory-launch-plan.md`, a marked block in `index.md`, and its `log.md` entries. Repositories you keep out in Settings are never written there.
+The second one is easy to overlook. A copy of your checkout can still be pointing at your production database.
+
+## What the agent can read and change
+
+Wurstcase runs on your computer. **The agent sends what it reads to its provider**, including code and any customer requests you ask it to work on. Research steps can also search the web.
+
+For local jobs, Wurstcase limits the tools each agent gets.
+
+- **Claude Code** runs with `claude -p --restricted`. It can read the project folders you give it and has no shell.
+- **Codex** uses commands to read files. Its sandbox blocks network access for those commands and limits reads to the project, system files and some temporary folders.
+- Wurstcase keeps your personal hooks, plugins and settings out of these jobs. It blocks access to `.env` files and common key and credential files. A secret you've pasted into source code is still part of the code.
+
+Only a local implementation job gets to edit code. It works in a separate clone. Wurstcase rejects changes to protected files such as package manifests, lockfiles, CI configuration, deployment settings and environment files. [The file checks](../server/fix.ts) list the exact patterns.
+
+If you choose Claude Code on the web, Wurstcase hands the task to a remote session that works from GitHub. The local sandbox described above only covers jobs on your computer.
+
+**Wurstcase never merges a pull request.** Read the diff and the check results before you do.
+
+## What happens during a browser visit
+
+When Wurstcase starts your dev server, it makes a temporary copy so the server can write its own files without changing your checkout. The copy includes your project's `.env` files. If you enter a URL for the visit, the persona opens that site directly.
+
+By default, the browser blocks requests other than `GET`, `HEAD` and `OPTIONS`. It keeps the main page on the product's site, though the page can still load external resources. It also refuses to type email addresses that look real. Use a test address such as `ana@example.com`.
+
+You can allow writes per project. [Testbeds](add-ons.md) allow writes so a persona can sign in and use a test account. The browser only allows those writes to the app and any local origins the testbed declares.
+
+These rules apply to the browser. Your server can still write to a database or send an email while handling a read. Check your environment before you run the app.
+
+## What happens to requests and notes
+
+Wurstcase marks imported ticket and customer text as outside input in prompts. It disables web search for the local agent implementing an outside request. The draft pull request links back to the source when available and leaves the original ticket body out of the description.
+
+You choose which findings to send to Linear unless you enable automatic sending for a project.
+
+If you connect a notes folder, Wurstcase updates `factory-overview.md`, `factory-launch-plan.md`, its marked section of `index.md` and its own entries in `log.md`. Keep your own notes in separate files. Wurstcase skips projects with repositories you've excluded in Settings.
+
+The Wurstcase server listens on `127.0.0.1` and rejects requests from other sites. See [Connections, sign-in and data](setup.md) for where it stores your work and tokens.

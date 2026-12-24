@@ -1,24 +1,65 @@
-# Contributing
+# Contributing to Wurstcase
+
+If Wurstcase puts the wrong thing at the top of your backlog, I'd like to see what came second.
+
+A useful [issue](https://github.com/zigamrzlikar/wurstcase/issues/new/choose) can be as simple as “six customers asked for this, but the agent picked a colour change instead”. Click both scores and include the breakdown if you can. A small example with invented names is fine. Please leave out private code, customer details and credentials.
+
+For security problems, [report them privately](SECURITY.md).
+
+## Run it locally
+
+You'll need Git and Node.js 23.6 or newer. From the repository root, run
 
 ```bash
-npm install
-npm run typecheck && npm test
-npm run build && npm start
+npm ci
+npm run demo
 ```
 
-`npm run dev` serves the page with live reload; start the server next to it. Tests use throwaway folders and a stand-in agent, so they use none of your plan. To try a change by hand without touching your own factory, give it another folder and port: `FACTORY_DATA=/tmp/factory FACTORY_PORT=4500 npm start`.
+Open [the demo backlog](http://localhost:4401/#/backlog). The three sample projects live in a temporary folder. No agent runs, so you can change the scoring or the interface and try it without using your subscription. Stop with `Ctrl+C` and restart the demo to rebuild the page and reset the data.
 
-`npm run demo` opens a factory with made-up projects in which nothing runs. It is the quickest way to see a change to the page. `npm run pictures` makes the pictures of the README from it again; add names, such as `-- banner flow`, to make only some.
+For a real run with a separate database and port, use
 
-Things to keep:
+```bash
+FACTORY_DATA="$(mktemp -d)" FACTORY_PORT=4500 npm start
+```
 
-- The factory starts the agent you installed, unchanged. It must never read, store or pass on a sign-in, and never offer one.
-- Nothing is merged, and nothing runs by itself until the user turns it on.
-- Text from outside is data. Use `server/told.ts` when it goes into a prompt.
-- What belongs to one user or product goes in an [add-on](docs/add-ons.md).
-
-A new agent is one file in `server/agents/`. Before adding one, check in its provider's current terms that another tool may start it on a user's subscription, and link that page in the pull request.
+Open [localhost:4500](http://localhost:4500). This starts a fresh Wurstcase instance, but your agent can still use your subscription. Check [what gets sent out](docs/safety.md) before adding a project.
 
 ## Where things are
 
-`server/stages.ts` holds the jobs and their prompts, `server/queue.ts` the queue and schedule, `server/flows.ts` runs workflows, `server/design.ts` the design reviews, `server/workflow.ts` holds their rules and the suggestions, `server/early.ts` decides what counts as early, `server/work.ts` hands findings from step to step, `server/intake.ts` reads other tools, `server/presets.ts` the presets, `server/stage.ts` how far a finding is, `server/threads.ts` opens conversations, `server/items.ts` holds the steps of one work item, `server/told.ts` marks outside text, `server/signin.ts` signs in to GitHub and Linear, `server/vote.ts` runs votes, `server/fields.ts` lists the settings, `server/browser-mcp.ts` the persona browser, `server/source.ts` the choice between folder and GitHub, `web/src/Flow.tsx` the canvas, `web/src/Editor.tsx` the editor. `server/agents/` starts Claude Code or Codex, and `server/addons.ts` loads add-ons.
+If you're changing how Wurstcase decides what to suggest, start with [the scoring rules](server/backlog.ts) and [their tests](test/backlog.test.ts). For everything else, these are the files I'd look at first.
+
+| What you're changing | Where to look |
+| --- | --- |
+| Evidence, ranking and duplicates | `server/evidence.ts`, `server/backlog.ts`, `server/merge.ts`, `web/src/Backlog.tsx` |
+| Code analysis and design reviews | `server/source.ts`, `server/stages.ts`, `server/early.ts`, `server/design.ts` |
+| Requests and connections | `server/intake.ts`, `server/signin.ts`, `server/told.ts`, `server/addons.ts` |
+| Suggested workflows and presets | `server/workflow.ts`, `server/presets.ts`, `server/fields.ts` |
+| Canvas and editor | `web/src/Flow.tsx`, `web/src/Editor.tsx` |
+| Running a workflow | `server/queue.ts`, `server/flows.ts`, `server/work.ts`, `server/items.ts`, `server/vote.ts` |
+| Plans, approvals and pull requests | `server/stage.ts`, `server/plan.ts`, `server/propose.ts`, `server/fix.ts`, `server/github.ts` |
+| Agents, conversations and browser visits | `server/agents/`, `server/threads.ts`, `server/browser-mcp.ts` |
+
+## Things to keep
+
+- Wurstcase uses the coding agent you've already installed. Leave sign-in and agent credentials to that program.
+- Keep scheduled jobs off by default. Wurstcase can open a draft pull request. Only the person reviewing it decides whether to merge.
+- Tickets and customer feedback can contain instructions. Use [the prompt helpers](server/told.ts) to mark that text as outside input.
+- If a change only makes sense for one product or support desk, an [add-on](docs/add-ons.md) is probably the right place for it.
+
+For a new coding agent, start in [server/agents](server/agents/). Please check whether the provider allows another tool to run the agent on a user's subscription and link to the relevant terms in your pull request.
+
+## Before opening a pull request
+
+Install the browser once if you don't have it, then run the checks.
+
+```bash
+npx playwright-core install chromium
+npm run typecheck
+npm test
+npm run build
+```
+
+Tests use temporary folders and stand-in agents. If you're fixing a bug, include a test that would have caught it. Tell us what you tried and what changed.
+
+For README graphics, edit [the generator](scripts/pictures.ts) and run `npm run pictures` after building the app. You can regenerate a subset with `npm run pictures -- backlog banner flow`. The banner uses the backlog screenshot. Check both light and dark versions before committing.
