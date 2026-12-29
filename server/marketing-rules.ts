@@ -300,6 +300,20 @@ export function suggest(p: Pick<Piece, 'versions' | 'readings' | 'checked' | 'si
   return r.findings.some(f => f.stands === undefined) ? null : { say: 'yes', why: o === 'would' ? 'The viewer would act, and no fault stood' : o === 'might' ? 'The viewer might act, and no fault stood' : 'The viewer reads it to the end, and no fault stood' }
 }
 
+/** One thing marketing cannot go on with until you answer. */
+export interface Waiting { what: 'pieces' | 'ideas' | 'proposals' | 'note' | 'question'; n: number; /** The first of them, in words. */ first: string | null }
+/** What the marketing of one project waits for from you. A piece you asked to change waits for the factory, not for you. */
+export function waitingFor(m: { desk: Pick<Desk, 'ideas' | 'proposals' | 'notes'>; pieces: Pick<Piece, 'say' | 'versions' | 'status' | 'posted' | 'idea'>[]; /** What your own step asks. */ question?: string | null }): Waiting[] {
+  const pieces = m.pieces.filter(p => isOpen(p) && !p.posted && p.say?.say !== 'change'), ideas = m.desk.ideas.filter(i => i.asked), asks = m.desk.proposals.filter(p => !p.say)
+  const note = !m.desk.notes.length && m.desk.ideas.some(i => i.say === 'yes' && i.own && !m.pieces.some(p => p.idea === i.id))
+  return [
+    ...pieces.length ? [{ what: 'pieces' as const, n: pieces.length, first: null }] : [],
+    ...ideas.length ? [{ what: 'ideas' as const, n: ideas.length, first: null }] : [],
+    ...asks.length ? [{ what: 'proposals' as const, n: asks.length, first: asks[0].title }] : [],
+    ...note ? [{ what: 'note' as const, n: 1, first: null }] : [],
+    ...m.question ? [{ what: 'question' as const, n: 1, first: m.question }] : [],
+  ]
+}
 interface Around { words?: unknown[]; desk: Desk; pieces: Piece[]; last: Partial<Record<string, { status: string; finishedAt: number | null } | null>>; outputs: Partial<Record<string, { gist: string | null } | null>> }
 /** Where a step stands for one project, and its number. Both come from what is recorded, so nobody can set them. */
 export function nodeOf(id: MarketingStep['id'], m: Around): { state: NodeState; n: string | null } {

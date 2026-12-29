@@ -21,20 +21,22 @@ I built Wurstcase because I wanted a second opinion on my backlog. The useful bi
 
 ## How it works
 
-**Overview** is the first page. It lists what cannot go on without you in any project: questions, directions, draft pull requests, plans, votes, failed work and requests. Below that is what to do next. Direction and core features come first, then the other findings in backlog order. Pull requests you opened yourself appear too, read from GitHub every five minutes with your own sign-in; drafts are listed apart. A pull request that says "Fixes finding 12" takes that finding out of the order. One that only names a finding is shown beside it.
+The bar at the top has a project switch and five places: **Inbox**, **Projects**, **Findings**, **Build** and **Marketing**. Leave the switch on **All projects**, or pick one project and every place shows only that one. With one project picked, **Projects** becomes **Workflow** and opens that project's workflow. Search, Activity, Settings and the button for a new project are on the right.
+
+**Inbox** is the first page. It lists what cannot go on without you: questions, directions, draft pull requests, plans, votes, marketing pieces and proposals, failed work and requests. Its **Votes** and **Direction** tabs keep every vote and every direction review. Below that is what to do next. Direction and core features come first, then the other findings in backlog order. Pull requests you opened yourself appear too, read from GitHub every five minutes with your own sign-in; drafts are listed apart. A pull request that says "Fixes finding 12" takes that finding out of the order. One that only names a finding is shown beside it.
 
 **Projects** lists every project. Open one to see its workflow. **Discover** looks for things worth working on. A *finding* can be a missing feature, a bug or a suggestion. The backlog puts those findings alongside requests from people who use your product.
 
-**Discover → Findings** puts every open finding in order for you. You don't have to fill in anything.
+**Findings** puts every open finding in order for you. **List**, **Ranked** and **Tree** are three views of the same findings. You don't have to fill in anything.
 
 - **Team** says who should pick it up: Product, Engineering, Design, AI, Growth, or Trust and legal. It follows from the part of the product the finding is about.
 - **Milestone** says when it matters. *Must haves* are core features, promises, your chosen direction and proven dangers to people. *Safe and reliable* holds the important faults. *Ready to grow* holds launch tasks and what is worth doing before more people come. *Polished* holds the small things. What is set aside until the core works, and guesses that nobody could prove, are under *Not planned*.
-- **Timeline** estimates when each milestone is reached, one after the other. It counts a medium job as two small ones and a large job as four, and divides by the pace you set for the project. Ten small jobs a week is only a starting point, so change it to fit you. Give a milestone a date and the timeline says whether you will make it.
+- **Timeline and this week** is a button above the list. The timeline estimates when each milestone is reached, one after the other. It counts a medium job as two small ones and a large job as four, and divides by the pace you set for the project. Ten small jobs a week is only a starting point, so change it to fit you. Give a milestone a date and the timeline says whether you will make it.
 - **This week** lists what fits into the coming week at that pace, starting with work already under way.
 
 Open a finding to see why it was put there or to choose another team or milestone. Tick several to move them together. Your choice stays until you set it back to automatic. An issue sent to Linear names the team and the milestone in its text.
 
-**Discover → Tree** shows the findings of all projects on one tree. Nine areas such as *Auth and core behaviour* split into topics such as *Login and sign-up*, and each mark behind a topic is a finding in the colour of its importance. The tree fits your screen. Click an area or a topic to zoom to it, click a finding to open it, and drag, scroll or pinch to move around. Findings are sorted by the words in their title and description, without an agent run, so one can end up on a branch you wouldn't expect.
+**Findings → Tree** shows the findings on one tree. Nine areas such as *Auth and core behaviour* split into topics such as *Login and sign-up*, and each mark behind a topic is a finding in the colour of its importance. The tree fits your screen. Click an area or a topic to zoom to it, click a finding to open it, and drag, scroll or pinch to move around. Findings are sorted by the words in their title and description, without an agent run, so one can end up on a branch you wouldn't expect.
 
 **Build** is where you take a closer look at a proposal, approve a plan or review a draft pull request. You can use Discover on its own and do the work yourself.
 
@@ -45,7 +47,7 @@ Open a finding to see why it was put there or to choose another team or mileston
 
 ## One backlog
 
-Open **Discover → Backlog**. Leave **All projects** selected to compare projects, or pick the ones you have time for this week. You can also filter by who asked for the work.
+Open **Findings → Ranked**. Leave the switch at the top on **All projects** to compare projects, or pick the one you have time for this week. You can also filter by who asked for the work.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/backlog-dark.webp">
@@ -120,7 +122,7 @@ With this setting on, only proven findings qualify for automatic export to Linea
 
 ## Is this the right product?
 
-Four hundred good findings can still belong to the wrong product. Open **Discover → Direction** and start a review when you want to question the product itself.
+Four hundred good findings can still belong to the wrong product. Open **Inbox → Direction** and start a review when you want to question the product itself.
 
 1. **The verdict.** An agent writes down who the product is for, what it solves and why somebody would choose it, then looks for evidence against each claim. It can say keep going, narrow the focus, redesign it, change direction or that there isn't enough evidence. Unproven findings are left out, and a verdict that rests on too little is turned into “Not enough evidence”.
 2. **Other directions.** Unless the verdict is to keep going, you get two or three, each with realistic screens you can click through and a list of what to keep, change and remove.
@@ -199,9 +201,9 @@ Persona visits repeat weekly. Competitor research and, if enabled, complaint res
 
 ## Marketing and ads
 
-The last branch of **Discover → Tree** holds 36 marketing steps. Open one to read what it needs and returns, change its settings and prompt, run it for a project or add it to the workflow. With one project selected, each step shows where it stands. That comes from what is recorded, so nobody sets it by hand.
+The last branch of **Findings → Tree** holds 36 marketing steps. Open one to read what it needs and returns, change its settings and prompt, run it for a project or add it to the workflow. With one project selected, each step shows where it stands. That comes from what is recorded, so nobody sets it by hand.
 
-**Discover → Marketing** has six pages:
+**Marketing** has six pages:
 
 | Page | What you do there |
 | --- | --- |

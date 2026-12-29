@@ -5,20 +5,22 @@ import { ago, api, useLive, type Change, type Idea, type Next, type Overview, ty
 import { Logo } from './brand.tsx'
 import { StartFix } from './Crew.tsx'
 import { Icon, type IconName } from './Icon.tsx'
+import { InboxTabs } from './Backlog.tsx'
 import { howMany, needsOf, type Kind, type Need } from './needs.ts'
+import { listPath } from './paths.ts'
 import { Act, tagOf, Toggle } from './ui.tsx'
 
 type What = Kind | Todo['at'] | 'pull' | 'draft'
 /** What each kind is called. The order is the order of the list: what holds up other work comes first. */
 const KINDS: Record<What, [icon: IconName, label: string]> = {
-  answer: ['ask', 'Question'], direction: ['direction', 'Direction'], review: ['fix', 'Change to review'], pull: ['out', 'Pull request'], plan: ['plan', 'Plan to approve'], vote: ['vote', 'Vote'], stuck: ['blocked', 'Not built'], failed: ['blocked', 'Failed'], asked: ['intake', 'Request'], draft: ['out', 'Draft'],
+  answer: ['ask', 'Question'], direction: ['direction', 'Direction'], review: ['fix', 'Change to review'], pull: ['out', 'Pull request'], plan: ['plan', 'Plan to approve'], vote: ['vote', 'Vote'], marketing: ['marketing', 'Marketing'], stuck: ['blocked', 'Not built'], failed: ['blocked', 'Failed'], asked: ['intake', 'Request'], draft: ['out', 'Draft'],
 }
 const ORDER = Object.keys(KINDS) as What[]
 type Row = { key: string; kind: What; p?: Overview; title: string; why: string; to: string; /** On GitHub, not in here. */ away?: boolean; since: number | null; acts: ReactNode }
 
 const Open = ({ to, main, children }: { to: string; main?: boolean; children: ReactNode }) => <a className={`button small ${main ? 'primary' : ''}`} href={`#${to}`}>{children}</a>
 const say = (id: number, status: string) => () => api('POST', `/findings/${id}`, { status })
-const ofNeed = (p: Overview, n: Need): Row => ({ ...n, p, acts: n.kind === 'answer' ? <><Answers p={p} s={n.step!} /><Open to={n.to}>Look first</Open></> : <Open to={n.to} main>{n.kind === 'failed' || n.stuck ? 'See why' : n.kind === 'vote' ? 'Vote' : 'Choose'}</Open> })
+const ofNeed = (p: Overview, n: Need): Row => ({ ...n, p, acts: n.kind === 'answer' ? <><Answers p={p} s={n.step!} /><Open to={n.to}>Look first</Open></> : <Open to={n.to} main>{n.act ?? (n.kind === 'failed' || n.stuck ? 'See why' : n.kind === 'vote' ? 'Vote' : 'Choose')}</Open> })
 function ofTodo(t: Todo, p?: Overview): Row {
   const to = `/findings/${t.projectId}/${t.id}`
   return { key: `t${t.id}`, kind: t.at, p, title: t.title, why: t.why, to, since: t.since, acts:
@@ -50,34 +52,36 @@ function List({ title, count, says, children }: { title: string; count: number; 
 }
 
 const FEW = 8
-export function Start({ s }: { s: State }) {
+export function Start({ s, only, all: showAll }: { s: State; /** Show what waits in this project alone. */ only?: Overview; /** Leaves the one project again. */ all?: () => void }) {
   const { data, error } = useLive<Next>('/next'), [all, setAll] = useState(false), [drafts, setDrafts] = useState(false), by = (id: string) => s.projects.find(p => p.id === id)
-  const rows: Row[] = [...s.projects.flatMap(p => needsOf(p).map(n => ofNeed(p, n))), ...data?.todo.map(t => ofTodo(t, by(t.projectId))) ?? [], ...data?.changes.filter(c => !c.draft).map(c => ofChange(c, by(c.projectId))) ?? [],
+  const every: Row[] = [...s.projects.flatMap(p => needsOf(p).map(n => ofNeed(p, n))), ...data?.todo.map(t => ofTodo(t, by(t.projectId))) ?? [], ...data?.changes.filter(c => !c.draft).map(c => ofChange(c, by(c.projectId))) ?? [],
     ...(s.linearError ? [{ key: 'linear', kind: 'failed' as const, title: 'Linear does not answer', why: s.linearError, to: '/settings/connections', since: null, acts: <Open to="/settings/connections" main>See why</Open> }] : [])]
     .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || (a.since ?? 0) - (b.since ?? 0))
+  const rows = every.filter(r => !only || r.p?.id === only.id), mine = (f: { projectId: string }) => !only || f.projectId === only.id, product = data?.product.filter(mine) ?? [], rest = data?.rest.filter(mine) ?? []
   const waiting = data?.changes.filter(c => c.draft).map(c => ofChange(c, by(c.projectId))) ?? []
   // A review of the whole direction comes before single features.
-  const hints = s.projects.filter(p => p.course.hint), unchecked = s.projects.filter(p => data?.unchecked[p.id]).sort((a, b) => data!.unchecked[b.id] - data!.unchecked[a.id])
-  return <main className="page board start"><h1 className="sr">Overview</h1>
+  const hints = s.projects.filter(p => p.course.hint && (!only || p === only)), unchecked = s.projects.filter(p => data?.unchecked[p.id]).sort((a, b) => data!.unchecked[b.id] - data!.unchecked[a.id])
+  return <main className="page board start"><header className="board-head"><span className="head-side"><h1>Inbox</h1><InboxTabs at="now" /></span></header>
     {error && <p className="error">{error}</p>}
-    <List title="Needs you" count={howMany(s)} says="Cannot go on without you">
+    <List title="Needs you" count={only ? rows.length : howMany(s)} says={only ? `Cannot go on without you, in ${only.name}` : 'Cannot go on without you'}>
       {!data ? <p className="st-none">Loading…</p> : rows.length ? <ul>{rows.slice(0, all ? undefined : FEW).map(r => <Waiting key={r.key} r={r} />)}</ul> : <p className="st-none"><Icon name="check" size={14} />Nothing waits for you.</p>}
       {rows.length > FEW && <footer><Toggle open={all} set={setAll}>{all ? 'Show fewer' : `Show all ${rows.length}`}</Toggle></footer>}
     </List>
+    {only && every.length > rows.length && <p className="st-else"><span>{every.length - rows.length} more {every.length - rows.length === 1 ? 'waits' : 'wait'} in other projects</span><button className="small" onClick={showAll}>Show all projects</button></p>}
     {data?.pullsError && <p className="error">{data.pullsError}</p>}
     {waiting.length > 0 && <List title="Drafts on GitHub" count={waiting.length} says="Not marked ready for review"><footer><Toggle open={drafts} set={setDrafts}>{drafts ? 'Hide drafts' : 'Show drafts'}</Toggle></footer>{drafts && <ul>{waiting.map(r => <Waiting key={r.key} r={r} />)}</ul>}</List>}
     {data && <div className="st-next">
-      <List title="Next for the product" count={data.of.product + hints.length} says="Direction, core features and what is already offered">
-        {hints.length + data.product.length ? <ol>{hints.map(p => <li key={p.id} className="st-row"><span className="glyph"><Icon name="direction" size={14} /></span>
+      <List title="Next for the product" count={(only ? product.length : data.of.product) + hints.length} says="Direction, core features and what is already offered">
+        {hints.length + product.length ? <ol>{hints.map(p => <li key={p.id} className="st-row"><span className="glyph"><Icon name="direction" size={14} /></span>
           <a className="st-title" href="#/direction"><b>Question the direction of {p.name}</b><span><Whose p={p} /><span>{p.course.hint}</span></span></a>
           <span className="st-acts"><Open to="/direction">Open</Open><Act className="small" run={() => api('POST', `/projects/${p.id}/direction`, { later: true })}>Not now</Act></span></li>)}
-          {data.product.map((f, i) => <Suggestion key={f.id} n={i + 1} f={f} p={by(f.projectId)} />)}</ol> : <p className="st-none">No open features.</p>}
+          {product.map((f, i) => <Suggestion key={f.id} n={i + 1} f={f} p={by(f.projectId)} />)}</ol> : <p className="st-none">No open features.</p>}
       </List>
-      <List title="Then these findings" count={data.of.rest} says="Proven, requested or kept by you">
-        {data.rest.length ? <ol>{data.rest.map((f, i) => <Suggestion key={f.id} n={i + 1} f={f} p={by(f.projectId)} />)}</ol> : <p className="st-none">No proven findings are open.</p>}
+      <List title="Then these findings" count={only ? rest.length : data.of.rest} says="Proven, requested or kept by you">
+        {rest.length ? <ol>{rest.map((f, i) => <Suggestion key={f.id} n={i + 1} f={f} p={by(f.projectId)} />)}</ol> : <p className="st-none">No proven findings are open.</p>}
       </List>
     </div>}
-    {data && <div className="st-more"><a className="button" href="#/backlog"><Icon name="plan" size={14} />Full backlog</a>
-      {unchecked.length > 0 && <section aria-label="Not in the order yet"><small>Not checked, so not ranked</small>{unchecked.map(p => <a key={p.id} className="button small" href={`#/backlog/${p.id}/check`}><Logo p={p} size={16} />{p.name}<span className="num">{data.unchecked[p.id]}</span></a>)}</section>}</div>}
+    {data && <div className="st-more"><a className="button" href={`#${listPath('backlog', only?.id)}`}><Icon name="plan" size={14} />All findings in order</a>
+      {unchecked.some(p => !only || p === only) && <section aria-label="Not in the order yet"><small>Not checked, so not ranked</small>{unchecked.filter(p => !only || p === only).map(p => <a key={p.id} className="button small" href={`#/backlog/${p.id}/check`}><Logo p={p} size={16} />{p.name}<span className="num">{data.unchecked[p.id]}</span></a>)}</section>}</div>}
   </main>
 }

@@ -5,13 +5,12 @@ import { nodeOf } from '../../server/marketing-rules.ts'
 import { BRANCHES, MARKETING, NODE_STATES, stepOf, type MarketingStep, type NodeState } from '../../server/marketing.ts'
 import { placeOf, TREE } from '../../server/topics.ts'
 import { api, go, useLive, type Finding, type Overview } from './api.ts'
-import { DiscoverTabs } from './Backlog.tsx'
+import { Views } from './Backlog.tsx'
 import { Opened } from './Findings.tsx'
 import { useNarrow } from './Flow.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { MapOverview } from './MapOverview.tsx'
 import { StepPage, type Marketing } from './Marketing.tsx'
-import { ProjectPicker } from './ProjectPicker.tsx'
 import { AddRequest } from './Sources.tsx'
 import { aim, grow, LEAF, sizedFor, unfold, type Bough, type Print, type Rect, type Tree as Grown } from './tree.ts'
 import { Empty, inOrder, showOf, SHOWS, WEIGHT, type Show } from './ui.tsx'
@@ -136,9 +135,8 @@ export function TreePage({ findings, projects, project, id: finding, step }: { f
   const n = (s: Status) => mine.filter(x => is(x, s)).length, area = branches.find(a => a.id === on?.area), topic = area?.topics.find(t => t.id === on?.topic), nothing = !branches.length
   return <main className={`tr ${id ? 'open' : ''}`}>
     <div className="tr-head">
-      <header className="board-head"><span className="head-side"><h1>Discover</h1><DiscoverTabs at="tree" /></span><AddRequest projects={projects} here={chosen.length === 1 ? chosen[0].id : undefined} /></header>
+      <header className="board-head"><span className="head-side"><h1>Findings</h1><Views at="tree" projects={chosen.map(p => p.id).join(',')} /></span><AddRequest projects={projects} here={chosen.length === 1 ? chosen[0].id : undefined} /></header>
       <div className={`tr-tools ${more ? 'more' : ''}`}>
-        <ProjectPicker projects={projects} value={chosen.map(p => p.id)} onChange={ids => go(`/tree/${ids.join(',') || 'all'}`)} count={p => findings.filter(x => x.projectId === p.id && is(x, status)).length} />
         <select aria-label="Status" value={status} onChange={e => setStatus(e.target.value as Status)}>{STATUS.map(([k, l]) => <option key={k} value={k}>{l} ({n(k)})</option>)}</select>
         <button className={`tr-more ${show !== 'any' || q ? 'on' : ''}`} aria-label="Search and evidence" aria-expanded={more} onClick={() => setMore(!more)}><Icon name="search" /></button>
         <select aria-label="Evidence" value={show} onChange={e => setShow(e.target.value as Show | 'any')}><option value="any">Any evidence</option>{SHOWS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>

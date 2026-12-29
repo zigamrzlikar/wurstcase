@@ -17,7 +17,7 @@ import { LOCAL, onThisComputer } from './scope.ts'
 import { afterwards, atomic, ballots, bus, decisions, defaultConfig, desks, directions, findings, flows, pains, pieces, projects, runs, settings } from './db.ts'
 import { cleanSet } from './fields.ts'
 import { isMarketing, MARKETING_KINDS, type MarketingKind } from './marketing.ts'
-import { byHook, MARKET, rank, readingsLeft, unreadOf } from './marketing-rules.ts'
+import { byHook, MARKET, rank, readingsLeft, unreadOf, waitingFor } from './marketing-rules.ts'
 import * as marketing from './pieces.ts'
 import { cameFrom, inBacklog, isTaken, lookAlike, ranked, ROUND, standing } from './backlog.ts'
 import { mergeAll, mergeSame } from './merge.ts'
@@ -251,6 +251,8 @@ async function overview(p: Project) {
       unchecked: open.filter(f => level(f) === 'unchecked').length,
       severity: ['high', 'medium', 'low'].map(s => fresh.filter(f => f.severity === s).length),
     },
+    /** What its marketing waits for from you. A project you left out of marketing asks for nothing. */
+    marketing: p.config.again.status === 'excluded' ? [] : waitingFor({ desk: await desks.get(p.id), pieces: await pieces.forProject(p.id), question: (await done('m-own'))?.question ?? null }),
     counts: { new: fresh.length, later: all.filter(f => f.later).length, accepted: all.filter(f => f.status === 'accepted').length, inLinear: all.filter(f => f.linearIdentifier).length, done: all.filter(f => f.linearDone).length },
   }
 }

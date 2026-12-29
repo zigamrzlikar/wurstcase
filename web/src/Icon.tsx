@@ -2,6 +2,7 @@ import type { Step } from '../../server/types.ts'
 /** Marketing steps borrow the signs of steps that do something alike. */
 const BORROWED: Record<string, IconName> = { 'm-market': 'web', 'm-brief': 'document', 'm-words': 'complaints', 'm-viewers': 'persona', 'm-platforms': 'web', 'm-watch': 'competitors', 'm-ads': 'search', 'm-signals': 'analyse', 'm-teardown': 'arrange', 'm-answers': 'ask', 'm-strategy': 'direction', 'm-ideas': 'note', 'm-formats': 'decide', 'm-hooks': 'type', 'm-drafts': 'edit', 'm-adverts': 'marketing', 'm-visuals': 'visual', 'm-reuse': 'again', 'm-facts': 'verify', 'm-reading': 'expect', 'm-doubt': 'critique', 'm-voice': 'complaints', 'm-landing': 'web', 'm-policy': 'verify', 'm-publish': 'out', 'm-results': 'analyse', 'm-promote': 'marketing', 'm-tests': 'half', 'm-moments': 'refer', 'm-replies': 'complaints', 'm-people': 'persona', 'm-own': 'edit' }
 const PATHS = {
+  settings: 'M2.5 5h6M11.5 5h2M2.5 11h2M7.5 11h6M10 3.5v3M6 9.5v3',
   marketing: 'M3 6.5v3h2.2l5.8 3v-9l-5.8 3ZM13.2 6.4c.7.9.7 2.3 0 3.2M5.5 9.6l.8 3.4',
   direction: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM10.7 5.3 9.2 9.2 5.3 10.7 6.8 6.8Z',
   cost: 'M10.8 5.2C10.3 4.3 9.3 3.9 8 3.9c-1.6 0-2.8.7-2.8 1.9 0 2.9 5.8 1.3 5.8 4.3 0 1.3-1.3 2-3 2-1.4 0-2.6-.5-3.1-1.5M8 2.3v11.4',

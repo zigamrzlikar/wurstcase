@@ -10,7 +10,8 @@ import { ago, api, go, useLive, type Overview, type Pain, type Run, type RunKind
 import { Field } from './Fields.tsx'
 import { Icon, iconOf } from './Icon.tsx'
 import { Card, CopyText, Made, PageFacts, Pill, PolicyFacts, RESULT, Source } from './MarketingResults.tsx'
-import { Act, Badge, Empty, Facts, More, Note, Out, Points, RunLog, Section, Tags, Toggle } from './ui.tsx'
+import { withTables } from './doc.ts'
+import { Act, Badge, Empty, Facts, More, Note, Out, Points, RunLog, Section, Tags, Text, Toggle } from './ui.tsx'
 
 export interface Marketing {
   id: string; words: Pain[]; again: Again; days: Days; plan: PlanRow[]
@@ -108,7 +109,7 @@ export function PieceCard({ x, m, reload, hint = '', full = false }: { x: Market
     <header><span><h4>{x.title}</h4><small>{x.kind === 'ad' ? 'Ad' : 'Post'} for {x.platform}, {x.format}. For {viewerName(m, x.viewer)}</small></span><StatePill x={x} /></header>
     {stale && <Note icon="again" action={<button className="small" onClick={fresh}>Show it</button>}>A newer version is there. What you typed here was about the old one.</Note>}
     {mode === 'edit' ? <div className="mk-edit">{heads.map((h, i) => <label key={i} className="field">Opening {i + 1}<input value={h} onChange={e => setHeads(heads.map((y, j) => j === i ? e.target.value : y))} /></label>)}<label className="field">Text<textarea rows={9} value={body} onChange={e => setBody(e.target.value)} /></label><div className="buttons"><Act className="primary" run={edited}>Save as a new version</Act><button onClick={fresh}>Cancel</button></div></div>
-      : <>{v.openings.length > 0 && <div className="mk-heads" role="radiogroup" aria-label="Opening">{v.openings.map((o, i) => <button key={i} type="button" role="radio" aria-checked={opening === i} disabled={yes || !!x.posted} onClick={() => setOpening(i)}><b>{o.text}</b><small>{HOOKS[o.type]}</small></button>)}</div>}<p className="mk-body">{v.body}</p></>}
+      : <>{v.openings.length > 0 && <div className="mk-heads" role="radiogroup" aria-label="Opening">{v.openings.map((o, i) => <button key={i} type="button" role="radio" aria-checked={opening === i} disabled={yes || !!x.posted} onClick={() => setOpening(i)}><b>{o.text}</b><small>{HOOKS[o.type]}</small></button>)}</div>}{withTables(v.body).map((b, i) => b.table ? <Text key={i}>{b.text}</Text> : <p key={i} className="mk-body">{b.text}</p>)}</>}
     {gap && <Section title="Needs from you"><Points tone="warn" items={v.missing.length ? v.missing : ['The text has a gap in square brackets.']} /></Section>}
     <div className="mk-more"><Toggle open={more} set={setMore}>{more ? 'Hide sources and checks' : `Sources and checks, ${v.facts.length + (x.checked ? 1 : 0) + x.readings.length}`}</Toggle><small className="muted">Version {v.n}, {v.by === 'you' ? 'edited by you' : x.imported ? `imported as ${x.imported.id}, written` : 'written by the agent'} {ago(v.at)}</small></div>
     {more && <>{v.facts.length > 0 ? <Section title="Sources">{v.facts.map((f, i) => <div key={i} className="mk-fact"><p>{f.claim}</p><Source url={f.url.startsWith('note:') ? 'Your own note' : f.url} read={f.read} /></div>)}</Section> : <p className="muted">No claims with a source.</p>}{(x.goal || x.only || x.production) && <Section title="What it is for"><Facts rows={[['Goal', x.goal], ['How to see it', x.measure], ['Only you can say', x.only], ['Needed to make it', x.production]]} /></Section>}{x.visual && <Section title="Picture or video"><Facts rows={[['Shows', x.visual.shows], ['Uses', x.visual.uses], ['Size', x.visual.size], ['Words on it', x.visual.words], ['Alt text', x.visual.alt]]} /></Section>}<Checks x={x} m={m} /></>}

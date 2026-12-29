@@ -5,7 +5,6 @@ import { glyph, Icon } from './Icon.tsx'
 import { Answers } from './Answers.tsx'
 import { buckets, Figure, Ticks, Timeline, Took } from './Runs.tsx'
 import { asksOf } from './steps.ts'
-import { ProjectPicker } from './ProjectPicker.tsx'
 import { Act, Empty, Toggle } from './ui.tsx'
 
 /** Jobs that belong together: one trip through a workflow, or what was started at the same moment. */
@@ -70,8 +69,8 @@ function Card({ g, p }: { g: Group; p?: Overview }) {
 }
 
 const SHOW = { all: 'Everything', found: 'Found something', failed: 'Failed' }
-export function ActivityPage({ s }: { s: State }) {
-  const { data } = useLive<Doings>('/activity'), [only, setOnly] = useState<string[]>([]), [show, setShow] = useState<keyof typeof SHOW>('all'), [count, setCount] = useState(25)
+export function ActivityPage({ s, only }: { s: State; /** The projects chosen at the top. None means all of them. */ only: string[] }) {
+  const { data } = useLive<Doings>('/activity'), [show, setShow] = useState<keyof typeof SHOW>('all'), [count, setCount] = useState(25)
   if (!data) return <main className="page"><h1>Activity</h1><p className="muted">Loading…</p></main>
   const week = data.runs.filter(r => r.createdAt > Date.now() - 7 * 86_400_000), done = week.filter(r => r.status === 'done'), bad = week.filter(r => r.status === 'failed').length, cost = week.reduce((k, r) => k + r.cost, 0), by = (f: (r: Listed) => number) => buckets(week, 7, 86_400_000, f)
   const groups = grouped(data).filter(g => (g.flow || g.runs.length) && (!only.length || only.includes(g.projectId)) && (show === 'all' || (show === 'found' ? g.runs.some(r => r.found) : g.flow?.status === 'failed' || g.runs.some(r => r.status === 'failed'))))
@@ -90,7 +89,7 @@ export function ActivityPage({ s }: { s: State }) {
       <ul>{running.map(r => { const p = s.projects.find(x => x.id === r.projectId), who = whoOf(r, p); return <li key={r.id}>{who ? <Face persona={who} state="running" /> : p && <Logo p={p} size={30} />}<a href={`#${placeOf(r, p)}`}><b>{nameOf(r, p)}</b><small>{p?.name}. {r.lastEvent ?? 'Starting'}</small></a><span className="num"><Took r={r} /></span><Act className="small" run={() => api('POST', `/runs/${r.id}/cancel`)}>Cancel</Act></li> })}</ul>
       {queued.length > 0 && <p className="muted">Waiting: {queued.map(r => nameOf(r, s.projects.find(x => x.id === r.projectId))).join(', ')}</p>}</section>}
     <Timeline runs={data.runs} projects={s.projects} />
-    <div className="filters"><div className="filter-row"><div className="tabs" role="group" aria-label="Show">{Object.entries(SHOW).map(([k, l]) => <button key={k} aria-pressed={show === k} onClick={() => setShow(k as keyof typeof SHOW)}>{l}</button>)}</div><ProjectPicker projects={s.projects} value={only} onChange={setOnly} /></div></div>
+    <div className="filters"><div className="filter-row"><div className="tabs" role="group" aria-label="Show">{Object.entries(SHOW).map(([k, l]) => <button key={k} aria-pressed={show === k} onClick={() => setShow(k as keyof typeof SHOW)}>{l}</button>)}</div></div></div>
     {[...days].map(([d, gs]) => <section key={d} className="day"><h2>{d}</h2><ol className="events">{gs.map(g => <Card key={g.key} g={g} p={s.projects.find(x => x.id === g.projectId)} />)}</ol></section>)}
     {groups.length > count && <button onClick={() => setCount(count + 25)}>Show older</button>}
     {!groups.length && <Empty>{data.runs.length ? 'Nothing matches.' : 'No jobs have run yet.'}</Empty>}

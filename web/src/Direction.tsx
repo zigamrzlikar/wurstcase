@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ABOUT, CALLS, HOLDS, nextPart, PEOPLE, RESULTS, standings, SURE } from '../../server/course.ts'
 import { ago, api, go, useLive, type DirectionDetail, type Directions, type Ready, type State } from './api.ts'
 import type { Clue, Source, Trial, Way, Went } from '../../server/types.ts'
-import { DiscoverTabs } from './Backlog.tsx'
+import { InboxTabs } from './Backlog.tsx'
 import { Logo } from './brand.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { ProjectPicker } from './ProjectPicker.tsx'
@@ -131,7 +131,7 @@ export function DirectionPage({ s, id }: { s: State; id?: string }) {
   const n = /^\d+$/.test(id ?? '') ? Number(id) : null, { data: d, error, reload } = useLive<DirectionDetail>(n ? `/directions/${n}` : null), { data: all } = useLive<Directions>(n ? null : '/directions')
   if (n) return d ? <Review key={d.id} d={d} reload={reload} /> : <main className="page">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</main>
   const hints = all?.ready.filter(r => r.hint) ?? [], now = s.projects.filter(p => p.config.direction)
-  return <main className="page board dr"><header className="board-head"><span className="head-side"><h1>Discover</h1><DiscoverTabs at="direction" /></span></header>
+  return <main className="page board dr"><header className="board-head"><span className="head-side"><h1>Inbox</h1><InboxTabs at="direction" /></span></header>
     {!all ? <p className="muted">Loading…</p> : !s.projects.length ? <Empty>Enrol a project first.</Empty> : <>
       {hints.map(r => <Hint key={r.projectId} id={r.projectId} name={s.projects.find(p => p.id === r.projectId)?.name} hint={r.hint!} />)}
       <Start key={id} s={s} ready={all.ready} here={s.projects.some(p => p.id === id) ? id : undefined} />

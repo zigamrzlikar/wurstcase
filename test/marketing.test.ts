@@ -460,6 +460,16 @@ test('where a step stands is worked out from the records, and so is the suggeste
   assert.equal(r.suggest({ ...read({}), checked: { version: 1, at: 1, claims: [{ claim: 'c', result: 'wrong', says: '', url: null }] } })!.say, 'change')
   await p.say(x.id, { say: 'yes', version: 1 }); assert.deepEqual(r.nodeOf('pieces', await about()), { state: 'done', n: '1 approved' })
 })
+test('what marketing waits for is only what you can answer', () => {
+  const piece = (o: object = {}) => ({ status: 'open', say: null, versions: [], posted: null, idea: null, ...o }) as never, desk = (o: object = {}) => ({ ideas: [], proposals: [], notes: [], ...o }) as never
+  assert.deepEqual(r.waitingFor({ desk: desk(), pieces: [] }), [])
+  assert.deepEqual(r.waitingFor({ desk: desk(), pieces: [piece(), piece({ say: { say: 'change' } }), piece({ say: { say: 'yes' } }), piece({ posted: { url: '', at: 1 } })] }), [{ what: 'pieces', n: 1, first: null }], 'a piece you sent back, approved or posted does not wait for you')
+  assert.deepEqual(r.waitingFor({ desk: desk({ ideas: [{ id: 1, asked: true }, { id: 2, asked: false }], proposals: [{ title: 'Try video', say: null }, { title: 'Old', say: 'no' }, { title: 'More', say: null }] }), pieces: [] }), [{ what: 'ideas', n: 1, first: null }, { what: 'proposals', n: 2, first: 'Try video' }])
+  const own = { ideas: [{ id: 7, say: 'yes', own: true }] }
+  assert.deepEqual(r.waitingFor({ desk: desk(own), pieces: [] }).map(w => w.what), ['note'], 'a picked idea about your own experience needs your note')
+  assert.deepEqual(r.waitingFor({ desk: desk({ ...own, notes: [{ text: 'x' }] }), pieces: [] }), [], 'the note is written'); assert.deepEqual(r.waitingFor({ desk: desk(own), pieces: [piece({ idea: 7, say: { say: 'yes' } })] }), [], 'the piece exists')
+  assert.deepEqual(r.waitingFor({ desk: desk(), pieces: [], question: 'Which price?' }), [{ what: 'question', n: 1, first: 'Which price?' }])
+})
 test('every step of the map is known, and nothing leads nowhere', async () => {
   const { BACK, LEADS, MARKETING: all } = await import('../server/marketing.ts'), ids = new Set<string>(all.map(s => s.id))
   for (const [from, to] of Object.entries(LEADS)) { assert.ok(ids.has(from), from); for (const x of to!) assert.ok(ids.has(x), x) } for (const b of BACK) assert.ok(ids.has(b.from) && ids.has(b.to))

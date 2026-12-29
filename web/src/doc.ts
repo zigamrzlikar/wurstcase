@@ -58,3 +58,18 @@ export function readDoc(markdown: string): Doc {
   const [intro, ...rest] = parts
   return { intro: blocksOf(intro.lines), chapters: rest.map(p => { const t = p.head!.replace(/^\d+\.\s+/, ''), [, kicker, title] = /^((?:Phase|Step|Week) \d+)[:.]?\s+(.+)$/.exec(t) ?? [null, undefined, t]; return { ...(kicker && { kicker }), title, blocks: blocksOf(p.lines) } }) }
 }
+
+/** Text somebody posts as it is, apart from the tables in it. A table needs a line of dashes under its first row. */
+export function withTables(text: string): { table: boolean; text: string }[] {
+  const lines = text.split('\n'), row = (l?: string) => !!l && /^\s*\|.*\|\s*$/.test(l), rule = (l?: string) => !!l && /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*:?-*:?\s*$/.test(l)
+  const out: { table: boolean; text: string }[] = [], put = (table: boolean, part: string[]) => { const t = part.join('\n'); if (table ? t : t.trim()) out.push({ table, text: table ? t : t.replace(/^\n+|\n+$/g, '') }) }
+  let plain: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    if (!(row(lines[i]) && rule(lines[i + 1]))) { plain.push(lines[i]); continue }
+    let end = i + 2
+    while (row(lines[end])) end++
+    put(false, plain); plain = []; put(true, lines.slice(i, end)); i = end - 1
+  }
+  put(false, plain)
+  return out
+}

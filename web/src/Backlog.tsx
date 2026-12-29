@@ -1,14 +1,14 @@
 /** Everything that could be built next, from every source, in one order. */
 import { useEffect, useState } from 'react'
+import { listPath } from './paths.ts'
 import { ROUND, worth, type Worth } from '../../server/backlog.ts'
 import { firstBecause } from '../../server/evidence.ts'
 import { planWaits } from '../../server/plan.ts'
-import { api, go, useLive, type Finding, type Overview, type State } from './api.ts'
+import { api, useLive, type Finding, type Overview, type State } from './api.ts'
 import { Logo } from './brand.tsx'
 import { StartFix } from './Crew.tsx'
 import { Pill } from './Fixing.tsx'
 import { Icon } from './Icon.tsx'
-import { ProjectPicker } from './ProjectPicker.tsx'
 import { AddRequest } from './Sources.tsx'
 import { Act, Empty, tagOf, Note, Out, Toggle } from './ui.tsx'
 
@@ -24,7 +24,10 @@ const nameOf = (x: Pick<Finding, 'origin' | 'source'>) => x.origin ? x.origin.ty
 /** The tabs of the first half. */
 /** On a phone the row of tabs scrolls, and the open one should be in it. */
 export const inView = (nav: HTMLElement | null) => { const on = nav?.querySelector<HTMLElement>('[aria-current]'); if (nav && on) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2 }
-export const DiscoverTabs = ({ at }: { at: 'findings' | 'tree' | 'backlog' | 'votes' | 'direction' | 'marketing' }) => <nav className="tabs" aria-label="Discover" ref={inView}>{([['findings', 'Findings'], ['tree', 'Tree'], ['backlog', 'Backlog'], ['votes', 'Votes'], ['direction', 'Direction'], ['marketing', 'Marketing']] as const).map(([k, l]) => <a key={k} href={`#/${k}`} aria-current={k === at ? 'page' : undefined}>{l}</a>)}</nav>
+/** One list of findings, seen three ways. The projects you chose stay chosen. */
+export const Views = ({ at, projects }: { at: 'findings' | 'backlog' | 'tree'; /** The ids of the chosen projects, with commas. */ projects?: string }) => <nav className="tabs" aria-label="View" ref={inView}>{([['findings', 'List'], ['backlog', 'Ranked'], ['tree', 'Tree']] as const).map(([k, l]) => <a key={k} href={`#${listPath(k, projects)}`} aria-current={k === at ? 'page' : undefined}>{l}</a>)}</nav>
+/** What waits for you now, and the two kinds of decisions with a history of their own. */
+export const InboxTabs = ({ at }: { at: 'now' | 'votes' | 'direction' }) => <nav className="tabs" aria-label="Inbox" ref={inView}>{([['now', '', 'Needs you'], ['votes', 'votes', 'Votes'], ['direction', 'direction', 'Direction']] as const).map(([k, to, l]) => <a key={k} href={`#/${to}`} aria-current={k === at ? 'page' : undefined}>{l}</a>)}</nav>
 
 /** What nobody has proven waits here, and a check costs only what you ask for. */
 function Checks({ rows, projects, checking }: { rows: Item[]; projects: Overview[]; checking: string[] }) {
@@ -58,8 +61,8 @@ export function Backlog({ s, project, show }: { s: State; project?: string; /** 
   const pairs = data?.pairs.flatMap(([a, b]) => { const x = byId.get(a), y = byId.get(b); return x && y ? [[x, y]] : [] }) ?? [], chosenRows = picked.filter(i => byId.has(i))
   const merge = async () => { setError(''); try { await api('POST', '/backlog/merge', { ids: chosenRows }); setPicked([]) } catch (e) { setError((e as Error).message) } }
   return <main className="page board">
-    <header className="board-head"><span className="head-side"><h1>Discover</h1><DiscoverTabs at="backlog" /></span><AddRequest projects={s.projects} here={chosen.length === 1 ? chosen[0].id : undefined} /></header>
-    <section className="filters" aria-label="Filters"><div className="filter-row picks"><ProjectPicker projects={s.projects} value={chosen.map(p => p.id)} onChange={x => go(`/backlog${x.length ? `/${x.join(',')}` : ''}`)} count={p => data?.findings.filter(f => f.projectId === p.id && f.standing === stands).length ?? 0} />
+    <header className="board-head"><span className="head-side"><h1>Findings</h1><Views at="backlog" projects={at} /></span><AddRequest projects={s.projects} here={chosen.length === 1 ? chosen[0].id : undefined} /></header>
+    <section className="filters" aria-label="Filters"><div className="filter-row picks">
       <div className="tabs" role="group" aria-label="Proof">{(Object.keys(STANDS) as Standing[]).map(k => <button key={k} aria-pressed={stands === k} onClick={() => setStands(k)}>{STANDS[k]} <span>{count(k)}</span></button>)}</div>
     </div><div className="filter-row picks">
       <div className="tabs" role="group" aria-label="From">{(Object.keys(FROM) as (keyof typeof FROM)[]).map(k => <button key={k} aria-pressed={from === k} onClick={() => setFrom(k)}>{FROM[k]} <span>{here.filter(f => fits(f, k)).length}</span></button>)}</div>

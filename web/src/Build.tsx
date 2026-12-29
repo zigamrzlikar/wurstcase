@@ -2,13 +2,13 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { ranked } from '../../server/backlog.ts'
 import { stageOf, STAGE_NAMES, type Stage } from '../../server/stage.ts'
-import { ago, api, go, usd, useLive, type Building, type Overview, type RunDetail, type Seat, type State } from './api.ts'
+import { ago, api, usd, useLive, type Building, type Overview, type RunDetail, type Seat, type State } from './api.ts'
+import { ProjectPicker } from './ProjectPicker.tsx'
 import { Logo } from './brand.tsx'
 import { AgentMark, StartFix } from './Crew.tsx'
 import { Pill, PrState } from './Fixing.tsx'
 import { Narrow } from './Fields.tsx'
 import { Icon, type IconName } from './Icon.tsx'
-import { ProjectPicker } from './ProjectPicker.tsx'
 import { AddRequest } from './Sources.tsx'
 import { Took } from './Runs.tsx'
 import { Act, Empty, tagOf, Note, Toggle, WEIGHT } from './ui.tsx'
@@ -62,7 +62,7 @@ function Row({ x, p }: { x: Line; p?: Overview }) {
       {at === 'going' && (seat ? <>{seat.cost > 0 && <small className="num">{usd(seat.cost)}</small>}<AgentMark id={seat.agent} state={seat.status} /></> : <Pill tone="is-live">{f?.fix?.cloud?.state === 'working' ? 'In the cloud' : 'Starting'}</Pill>)}
       {at === 'asked' && <><Act className="small primary" run={set('accepted')}>Yes, build it</Act><Act className="small quiet" run={set('dismissed')}>No</Act></>}
       {at === 'plan' && <><Act className="small primary" run={() => api('POST', `/findings/${f!.id}/plan`, { say: 'yes' })}>Build it</Act><a className="button small quiet" href={open}>Read the plan</a></>}
-      {at === 'ready' && (p?.canFix ? <StartFix id={f!.id}>Build</StartFix> : <small>Not on GitHub, so no agent can build it</small>)}
+      {at === 'ready' && (p?.canFix ? <StartFix id={f!.id}>Build</StartFix> : <Pill tone="">Needs GitHub</Pill>)}
     </span>
   </li>
 }
@@ -78,13 +78,16 @@ export function Build({ s, project }: { s: State; project?: string }) {
   // An agent may also work on something you have not kept, such as a persona who tries it.
   for (const x of seats) if (!mine.some(f => f.id === x.findingId)) lines.push({ key: `r${x.run}`, at: 'going', seat: x })
   const of = (stages: Stage[]) => stages.flatMap(at => { const x = lines.filter(l => l.at === at); return at === 'merged' || at === 'review' ? x.sort((a, b) => (b.f!.fix?.at ?? 0) - (a.f!.fix?.at ?? 0)) : x })
+  // One line for a project that cannot be built, instead of the same words on each of its rows.
+  const away = s.projects.filter(p => !p.canFix).map(p => ({ p, n: of(SHOW[show][1]).filter(x => x.at === 'ready' && x.f?.projectId === p.id).length })).filter(x => x.n)
   // Finished work stays short in the full list, so what is open leads.
   const rows = of(SHOW[show][1]), done = show === 'all' ? rows.filter(x => x.at === 'merged') : [], open = rows.length - done.length, few = [...rows.slice(0, open).slice(0, 40), ...done.slice(0, done.length > 7 ? 5 : 7)]
   return <main className="page board build-page">
     <header className="board-head"><h1>Build</h1><span className="buttons"><BringIn s={s} here={here} started={setRun} /><AddRequest projects={s.projects} here={here} /></span></header>
-    <section className="filters" aria-label="Filters"><div className="filter-row picks"><ProjectPicker projects={s.projects} value={chosen.map(p => p.id)} onChange={ids => go(`/build${ids.length ? `/${ids.join(',')}` : ''}`)} count={p => ORDER.reduce((n, k) => n + p.build[k], 0)} />
+    <section className="filters" aria-label="Filters"><div className="filter-row picks">
       <div className="tabs" role="group" aria-label="Show">{Object.entries(SHOW).map(([k, [l, stages]]) => <button key={k} aria-pressed={show === k} onClick={() => { setShow(k); setAll(false) }}>{l} <span>{of(stages).length}</span></button>)}</div></div></section>
     {run > 0 && <Brought id={run} close={() => setRun(0)} />}
+    {away.map(({ p, n }) => <Note key={p.id} icon="blocked" action={<a className="button small" href={`#/p/${p.id}/project`}>Open {p.name}</a>}><b>{p.name} is not on GitHub.</b> No agent can build its {n} ready {n === 1 ? 'item' : 'items'} until its code is there.</Note>)}
     {!data ? <p className="muted">Loading…</p> : rows.length ? <><ul className="bl-list">{(all ? rows : few).map(x => <Row key={x.key} x={x} p={s.projects.find(p => p.id === (x.f ?? x.seat!).projectId)} />)}</ul>{rows.length > few.length && <Toggle open={all} set={setAll}>{all ? 'Show fewer' : `Show all ${rows.length}`}</Toggle>}</> : <Empty>{SHOW[show][2]}</Empty>}
   </main>
 }

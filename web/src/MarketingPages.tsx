@@ -1,16 +1,16 @@
 /** Marketing across all projects: what waits, the pieces to answer, how things hang together, everything that was collected, the plan, and markets. */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as Pressed, type ReactNode } from 'react'
 import { BRANCHES, FITS, HOOKS, IDEA_STATES, isMarketing, MARKETING, NODE_STATES, OUTCOMES, PIECE_STATES, PROFILES, PROOFS, type NodeState } from '../../server/marketing.ts'
-import { aged, DOORS, ideaState, isOpen, isProven, isStale, MARKET, newest, nodeOf, outcomeOf, paidOf, stateOf, suggest, testSays, textOf, unreadOf, worn } from '../../server/marketing-rules.ts'
+import { aged, DOORS, ideaState, isOpen, isProven, isStale, MARKET, newest, nodeOf, outcomeOf, paidOf, stateOf, suggest, testSays, textOf, unreadOf, waitingFor, worn } from '../../server/marketing-rules.ts'
 import type { Campaign, Market, Piece } from '../../server/pieces-types.ts'
 import { nextStart, ROUND_NAMES, SHAPES, STATUSES, WEEKDAYS, type Round } from '../../server/weekly.ts'
 import { ago, api, go, useLive, type Overview, type RunDetail, type State } from './api.ts'
-import { DiscoverTabs, inView } from './Backlog.tsx'
+import { inView } from './Backlog.tsx'
 import { Face, Logo } from './brand.tsx'
 import { Icon } from './Icon.tsx'
 import { Asks, IdeaPill, Log, OUTCOME, PieceCard, Ranking, StatePill, type Marketing } from './Marketing.tsx'
 import { Card, FIT, Pill, RESULT, Source } from './MarketingResults.tsx'
-import { ProjectPicker } from './ProjectPicker.tsx'
+import { waitOf } from './needs.ts'
 import { Act, Empty, Facts, Note, Out, Points, Section } from './ui.tsx'
 
 type M = Marketing & { p: Overview }
@@ -18,7 +18,7 @@ const TABS = [['now', 'Now'], ['pieces', 'Pieces'], ['map', 'Map'], ['library', 
 type Tab = typeof TABS[number][0]
 const STATE: Record<NodeState, string> = { done: 'good', going: 'is-live', yours: 'warn', none: '', failed: 'bad' }
 const plain = (n: number) => n.toLocaleString('en'), when = (t: number | null) => t === null ? 'Not planned' : new Date(t).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
-const waitsOf = (m: M) => m.pieces.filter(x => isOpen(x) && !x.posted && x.say?.say !== 'change'), offers = (m: M) => m.desk.ideas.filter(i => i.asked), asksOf = (m: M) => m.desk.proposals.filter(x => !x.say)
+const waitsOf = (m: M) => m.pieces.filter(x => isOpen(x) && !x.posted && x.say?.say !== 'change'), asksOf = (m: M) => m.desk.proposals.filter(x => !x.say)
 const has = (q: string, ...all: unknown[]) => { const t = all.flat(3).join(' ').toLowerCase(); return q.toLowerCase().split(/\s+/).every(w => t.includes(w)) }
 const Whose = ({ m, all }: { m: M; all: M[] }) => all.length > 1 ? <span className="st-who"><Logo p={m.p} size={16} />{m.p.name}</span> : null
 
@@ -32,12 +32,8 @@ const exportPieces = (all: M[]) => save(`pieces-${new Date().toISOString().slice
 /* Now */
 const Row = ({ icon, title, why, to, label }: { icon: Parameters<typeof Icon>[0]['name']; title: string; why: ReactNode; to: string; label: string }) => <li className="mp-wait"><span className="glyph"><Icon name={icon} size={14} /></span><span><b>{title}</b><small>{why}</small></span><a className="button small primary" href={`#${to}`}>{label}</a></li>
 function Now({ all, base }: { all: M[]; base: string }) {
-  const rows = all.flatMap(m => { const n = waitsOf(m).length, i = offers(m).length, q = asksOf(m).length, name = all.length > 1 ? `${m.p.name}. ` : '', old = m.desk.markets.filter(x => aged(x)).length, own = m.outputs['m-own']?.output?.question; return [
-    n > 0 && <Row key={`p${m.id}`} icon="edit" title={`${n} ${n === 1 ? 'piece waits' : 'pieces wait'} for your answer`} why={`${name}Approve, ask for a change or drop`} to={`/marketing/${m.id}/pieces`} label="Read" />,
-    i > 0 && <Row key={`i${m.id}`} icon="note" title={`${i} ${i === 1 ? 'idea' : 'ideas'} to choose from`} why={`${name}Only the ones you pick are written`} to={`/tree/${m.id}/ideas`} label="Choose" />,
-    q > 0 && <Row key={`q${m.id}`} icon="ask" title={`${q} ${q === 1 ? 'proposal needs' : 'proposals need'} a yes or no`} why={`${name}${asksOf(m)[0].title}`} to={`/marketing/${m.id}/plan`} label="Answer" />,
-    nodeOf('material', m).state === 'yours' && <Row key={`n${m.id}`} icon="edit" title="A note from you is needed" why={`${name}A picked idea is about your own experience`} to={`/tree/${m.id}/material`} label="Write" />,
-    own && <Row key={`o${m.id}`} icon="ask" title="Your own step has a question" why={`${name}${own}`} to={`/tree/${m.id}/m-own`} label="Answer" />,
+  const rows = all.flatMap(m => { const name = all.length > 1 ? `${m.p.name}. ` : '', old = m.desk.markets.filter(x => aged(x)).length; return [
+    ...waitingFor({ desk: m.desk, pieces: m.pieces, question: m.outputs['m-own']?.output?.question }).map(w => { const x = waitOf(m.id, w); return <Row key={w.what + m.id} icon={x.icon} title={x.title} why={`${name}${x.why}`} to={x.to} label={x.act} /> }),
     old > 0 && <Row key={`m${m.id}`} icon="again" title={`${old} ${old === 1 ? 'market is' : 'markets are'} due for another look`} why={`${name}Prices or a verdict got old`} to={`/marketing/${m.id}/markets`} label="Look" />].filter(Boolean) })
   const next = all.flatMap(m => m.plan.flatMap(r => r.next ?? [])).sort((a, b) => a - b)[0], markets = all.flatMap(m => m.desk.markets)
   return <>
@@ -214,9 +210,8 @@ export function MarketingPage({ s, project, tab, at }: { s: State; project?: str
   const all = useMemo(() => (data ?? []).flatMap((m): M[] => { const p = s.projects.find(p => p.id === m.id); return p && (!chosen.length || chosen.includes(p)) && (chosen.length || m.again.status !== 'excluded') ? [{ ...m, p }] : [] }), [data, s.projects, project]), waits = all.reduce((n, m) => n + waitsOf(m).length, 0)
   const newestAt = Math.max(0, ...all.flatMap(m => Object.values(m.last).map(r => r?.finishedAt ?? 0)))
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === '/' && !(e.target as HTMLElement).closest('input,select,textarea,dialog')) { e.preventDefault(); box.current?.focus() } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [])
-  return <main className="page board mp"><header className="board-head"><span className="head-side"><h1>Discover</h1><DiscoverTabs at="marketing" /></span>{newestAt > 0 && <small className="muted">Last updated {ago(newestAt)}</small>}</header>
-    <section className="filters" aria-label="Marketing"><div className="filter-row"><nav className="tabs" aria-label="Marketing" key={now} ref={inView}>{TABS.map(([k, l]) => <a key={k} href={`#${base}/${k}`} onClick={() => setQ('')} aria-current={now === k ? 'page' : undefined}>{l}{k === 'pieces' && waits > 0 && <span>{waits}</span>}</a>)}</nav><label className="search"><Icon name="search" /><input ref={box} type="search" aria-label="Search marketing" placeholder="Search marketing" value={q} onChange={e => setQ(e.target.value)} /></label></div>
-      <div className="filter-row picks"><ProjectPicker projects={s.projects} value={chosen.map(p => p.id)} onChange={ids => { const short = now === 'pieces' || now === 'markets' ? now : `${now}${at ? `/${at}` : ''}`; go(`/marketing/${ids.join(',') || 'all'}/${short}`) }} count={p => { const m = data?.find(m => m.id === p.id); return m ? waitsOf({ ...m, p }).length + m.desk.ideas.filter(i => i.asked).length + m.desk.proposals.filter(x => !x.say).length : 0 }} /></div></section>
+  return <main className="page board mp"><header className="board-head"><span className="head-side"><h1>Marketing</h1></span>{newestAt > 0 && <small className="muted">Last updated {ago(newestAt)}</small>}</header>
+    <section className="filters" aria-label="Marketing"><div className="filter-row"><nav className="tabs" aria-label="Marketing" key={now} ref={inView}>{TABS.map(([k, l]) => <a key={k} href={`#${base}/${k}`} onClick={() => setQ('')} aria-current={now === k ? 'page' : undefined}>{l}{k === 'pieces' && waits > 0 && <span>{waits}</span>}</a>)}</nav><label className="search"><Icon name="search" /><input ref={box} type="search" aria-label="Search marketing" placeholder="Search marketing" value={q} onChange={e => setQ(e.target.value)} /></label></div></section>
     {error && <p className="error" role="alert">{error}</p>}
     {!data ? !error && <p className="muted">Loading…</p> : !all.length ? <Empty><p>Enrol a project to start its marketing.</p><a className="button" href="#/enrol">Enrol a project</a></Empty> : q.trim() && now !== 'library' ? <Results all={all} q={q.trim()} />
       : now === 'now' ? <Now all={all} base={base} /> : now === 'pieces' ? <Pieces all={all} at={at} base={base} reload={reload} /> : now === 'map' ? <MapView all={all} at={at} base={base} /> : now === 'library' ? <Library all={all} kind={at} q={q.trim()} base={base} /> : now === 'plan' ? <Plan key={base} all={all} s={s} at={at} base={base} reload={reload} /> : <Markets all={all} projects={s.projects} at={at} base={base} reload={reload} />}

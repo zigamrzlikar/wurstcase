@@ -1,5 +1,6 @@
 import { MARKETING_KINDS, stepOf, type MarketingKind } from '../../server/marketing.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Waiting } from '../../server/marketing-rules.ts'
 import type { Part } from '../../server/course.ts'
 import type { Stage } from '../../server/stage.ts'
 import type { Suits } from '../../server/workflow.ts'
@@ -21,6 +22,8 @@ export interface Overview extends Project {
   guests: (Guest & { for: string; visit: Went })[]
   hasIcon: boolean; canFix: boolean; cover: { run: number; device: 'desktop' | 'mobile' } | null
   peek: { index: string | null; features: number[] | null; document: string | null; phases: { name: string; tasks: number }[] | null; rivals: string[] | null; visual: string | null; ux: string | null; missing: string | null; complaints: { problems: number; people: number } | null; unchecked: number; severity: number[] }
+  /** What its marketing waits for from you. */
+  marketing: Waiting[]
   counts: { new: number; later: number; accepted: number; inLinear: number; done: number }
 }
 export const tierName = (p: Overview, id: string | null | undefined) => p.tiers.find(t => t.id === id)?.label ?? null

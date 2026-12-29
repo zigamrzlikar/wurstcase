@@ -4,12 +4,11 @@ import { ASIDE, inPlan, isDone, milestoneOf, MILESTONES, milestoneWhy, thisWeek,
 import { teamOf, TEAMS, teamWhy, usualTeam, type TeamId } from '../../server/teams.ts'
 import { ago, api, go, type Finding, type Overview } from './api.ts'
 import { Face, Logo } from './brand.tsx'
-import { DiscoverTabs } from './Backlog.tsx'
+import { Views } from './Backlog.tsx'
 import { Planned } from './Plan.tsx'
 import { Fixing, Pill, PrState } from './Fixing.tsx'
 import { useNarrow } from './Flow.tsx'
 import { glyph, Icon, type IconName } from './Icon.tsx'
-import { ProjectPicker } from './ProjectPicker.tsx'
 import { AddRequest, Along } from './Sources.tsx'
 import { Timeline } from './Timeline.tsx'
 import { Voting } from './Vote.tsx'
@@ -89,6 +88,7 @@ export function Opened({ f, p, act, error }: { f: Finding; p?: Overview; act: (t
 }
 
 export function Findings({ findings, projects, project, id }: { findings: Finding[]; projects: Overview[]; project?: string; id?: number }) {
+  const [line, setLine] = useState(false)
   const narrow = useNarrow(), asked = project?.split(',') ?? [], chosen = projects.filter(p => asked.includes(p.id)), here = chosen.length === 1 ? chosen[0] : undefined, at = chosen.map(p => p.id).join(',') || 'all'
   const [status, setStatus] = useState<Tab>('open'), [team, setTeam] = useState<TeamId | null>(null), [stone, setStone] = useState<MilestoneId | null>(null), [show, setShow] = useState<Show>('proven'), [q, setQ] = useState(''), [by, setBy] = useState<Group>('milestone'), [picked, setPicked] = useState<Set<number>>(new Set()), [more, setMore] = useState<Set<string>>(new Set()), [error, setError] = useState('')
   const list = useRef<HTMLUListElement>(null)
@@ -147,21 +147,21 @@ export function Findings({ findings, projects, project, id }: { findings: Findin
   const ordered = [...groups].sort((a, b) => b[1].length - a[1].length)
   if (by === 'severity' || by === 'milestone') { const o: string[] = by === 'severity' ? Object.values(WEIGHT) : STONES.map(m => m.name); ordered.sort((a, b) => o.indexOf(a[0]) - o.indexOf(b[0])) }
   const toggle = (ids: number[], on: boolean) => setPicked(s => { const n = new Set(s); for (const i of ids) on ? n.add(i) : n.delete(i); return n })
-  const waiting = (p: Overview) => findings.filter(x => x.projectId === p.id && fits(x, status)).length
 
-  return <main className="page board">
-    <header className="board-head"><span className="head-side"><h1>Discover</h1><DiscoverTabs at="findings" /></span><AddRequest projects={projects} here={here?.id} /></header>
+  return <main className={`page board ${status === 'new' ? 'always' : ''}`}>
+    <header className="board-head"><span className="head-side"><h1>Findings</h1><Views at="findings" projects={chosen.map(p => p.id).join(',')} /></span><AddRequest projects={projects} here={here?.id} /></header>
     <section className="filters" aria-label="Filters">
       <div className="filter-row">{tabs}{search}</div>
-      <div className="filter-row picks"><ProjectPicker projects={projects} value={chosen.map(p => p.id)} onChange={ids => go(`/findings${ids.length ? `/${ids.join(',')}` : ''}`)} count={waiting} />
+      <div className="filter-row picks">
         {evidence && <label className="with-name"><span>Show</span>{evidence}</label>}
         <label className="with-name"><span>Group by</span><select value={by === 'project' && here ? 'milestone' : by} onChange={e => setBy(e.target.value as Group)}>{Object.entries(GROUPS).filter(([k]) => !here || k !== 'project').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-        {(chosen.length > 0 || q || team || stone || by !== 'milestone' || show !== 'proven') && <button className="small quiet reset" onClick={() => { setQ(''); setTeam(null); setStone(null); setBy('milestone'); setShow('proven'); go('/findings') }}><Icon name="close" size={13} />Clear filters</button>}</div>
+        {status === 'open' && <button className="small" aria-pressed={line} onClick={() => setLine(!line)}><Icon name="clock" size={13} />Timeline and this week</button>}
+        {(q || team || stone || by !== 'milestone' || show !== 'proven') && <button className="small quiet reset" onClick={() => { setQ(''); setTeam(null); setStone(null); setBy('milestone'); setShow('proven') }}><Icon name="close" size={13} />Clear filters</button>}</div>
       <div className="filter-row teams-row"><div className="tabs" role="group" aria-label="Team"><button aria-pressed={!team} onClick={() => setTeam(null)}>All teams <span>{near.length}</span></button>{TEAMS.map(t => <button key={t.id} aria-pressed={team === t.id} title={t.does} onClick={() => setTeam(team === t.id ? null : t.id)}>{t.name} <span>{near.filter(x => teamOf(x).id === t.id).length}</span></button>)}</div></div>
     </section>
     {error && <p className="error" role="alert">{error}</p>}
-    {status === 'open' && !words.length && <Timeline rows={rows} at={stone} pick={setStone} open={id => go(`/findings/${id}`)} />}
-    {start.length > 0 && <section className="start"><header className="week-head"><h2>This week</h2><small>{week.length} {week.length === 1 ? 'fits' : 'fit'} at the pace {here ? 'you set' : 'of each project'}</small></header><div className="cards">{start.map(x => { const p = of(x), shot = shotOf(x), o = origin(x, p); return <a key={x.id} className="card" href={`#${href(x)}`}>
+    {line && status === 'open' && !words.length && <Timeline rows={rows} at={stone} pick={setStone} open={id => go(`/findings/${id}`)} />}
+    {line && start.length > 0 && <section className="start"><header className="week-head"><h2>This week</h2><small>{week.length} {week.length === 1 ? 'fits' : 'fit'} at the pace {here ? 'you set' : 'of each project'}</small></header><div className="cards">{start.map(x => { const p = of(x), shot = shotOf(x), o = origin(x, p); return <a key={x.id} className="card" href={`#${href(x)}`}>
       <span className="card-top"><i className={`sev-dot ${x.severity}`} title={WEIGHT[x.severity]} /><span className="row-id">#{x.id}</span>{p && !here && <><Logo p={p} size={16} /><span className="card-name">{p.name}</span></>}<span className="tag">{teamOf(x).name}</span></span>
       <span className="card-main"><span><b>{x.title}</b><small>{first(x.detail)}</small></span>{shot && <img loading="lazy" src={shot} alt="" />}</span>
       <span className="card-from">{o.who ? <Face persona={o.who} /> : <span className="glyph"><Icon name={o.icon} size={13} /></span>}<span>{o.name}{x.pain ? `, and ${x.pain.people} people elsewhere` : ''}</span><em>{EFFORT[x.effort]}</em></span></a> })}</div>{week.length > 4 && <Toggle open={more.has('week')} set={on => setMore(s => { const n = new Set(s); on ? n.add('week') : n.delete('week'); return n })}>{more.has('week') ? 'Show fewer' : `Show all ${week.length}`}</Toggle>}</section>}

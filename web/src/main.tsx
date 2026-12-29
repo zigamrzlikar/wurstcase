@@ -1,4 +1,5 @@
 import { StrictMode, useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { Top, useScope } from './Shell.tsx'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/instrument-sans'
 import '@fontsource-variable/jetbrains-mono'
@@ -26,7 +27,6 @@ import { Panel } from './Project.tsx'
 import { asksOf, noteOf, toneOf } from './steps.ts'
 import { StatusBar, Took } from './Runs.tsx'
 import { Start } from './Start.tsx'
-import { howMany } from './needs.ts'
 import { Projects } from './Projects.tsx'
 import { SettingsPage } from './Settings.tsx'
 import { SetupPage } from './SetupFlow.tsx'
@@ -114,27 +114,18 @@ function App() {
   useEffect(listen, [])
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape' && page === 'p' && view && !(e.target as HTMLElement).closest('input,textarea,select,dialog')) go(part === 'how' ? `/p/${id}/${view}${past ? '/how' : ''}` : `/p/${id}`) }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [page, id, view, part, past])
   const project = page === 'p' ? s?.projects.find(p => p.id === id) : undefined
-  const fresh = s?.projects.reduce((n, p) => n + p.counts.new, 0) ?? 0, running = s?.active.filter(r => r.status === 'running').length ?? 0, votes = s?.projects.reduce((n, p) => n + p.votes.filter(v => v.status !== 'making').length, 0) ?? 0
-  const courses = s?.projects.filter(p => needsYou(p.course)).length ?? 0
-  const toBuild = s?.projects.reduce((n, p) => n + p.build.asked + p.build.plan + p.build.review, 0) ?? 0
-  const [search, setSearch] = useState(false)
+  const [search, setSearch] = useState(false), scope = useScope(page, id, view, s)
   useEffect(() => { const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch(v => !v) } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [])
-  const tab = (href: string, label: string, on: boolean, n = 0) => <a href={href} aria-current={on ? 'page' : undefined}>{label}{n > 0 && <span>{n}</span>}</a>
-  const canvas = page === 'projects' || page === 'p' || page === 'map'
   return <SettingsNow value={s?.settings ?? null}>
-    <header className={`top ${page === 'p' || page === 'map' ? '' : 'solid'}`}>
-      <div className="where float">{project ? <><a className="icon-button back" href="#/projects" aria-label="All projects"><Icon name="right" /></a><button className="switch" onClick={() => setSearch(true)}><Logo p={project} size={24} /><b>{project.name}</b></button></> : page === 'map' ? <><a className="icon-button back" href="#/projects" aria-label="All projects"><Icon name="right" /></a><b className="name">Full map</b></> : <a className="brand" href="#/"><img src="/logo.png" alt="" width="34" height="22" /><b className="name">Wurstcase</b></a>}</div>
-      <nav className="float" aria-label="Main">{tab('#/', 'Overview', page === '', s ? howMany(s) : 0)}{tab('#/projects', 'Projects', canvas)}{tab('#/findings', 'Discover', ['findings', 'tree', 'backlog', 'votes', 'vote', 'direction', 'marketing'].includes(page), fresh + votes + courses)}{tab('#/build', 'Build', page === 'build', toBuild)}{tab('#/activity', 'Activity', page === 'activity', running)}{tab('#/settings', 'Settings', page === 'settings')}</nav>
-      <div className="tools"><button className="find float" onClick={() => setSearch(true)} aria-label="Search"><Icon name="search" /><kbd>⌘K</kbd></button><a className="button primary" href="#/enrol"><Icon name="plus" />Enrol</a></div>
-    </header>
+    <Top s={s} page={page} scope={scope} search={() => setSearch(true)} />
     {s && <StatusBar s={s} brief={page === 'projects'} />}
     <Palette projects={s?.projects ?? []} open={search} close={() => setSearch(false)} />
     {s && page !== 'setup' && page !== 'settings' && s.projects.length > 0 && <AskToNotify s={s.settings} />}
     {(!online || s?.hold) && <p className="notice float" role="status">{!online ? 'The factory has stopped. Start it with npm start and this page reconnects.' : <>{s!.hold}<a className="button small" href="#/settings/limits">Change the limit</a></>}</p>}
     {!s ? <main className="page">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</main>
-      : page === 'setup' || (page === '' && !s.settings.ready && !s.projects.length) ? <SetupPage s={s} /> : page === 'enrol' ? <Enrol s={s} /> : page === 'settings' ? <SettingsPage s={s} at={id} /> : page === 'findings' ? <Inbox s={s} project={id} id={Number(view) || undefined} /> : page === 'tree' ? <Inbox s={s} project={id} id={Number(view) || undefined} step={stepOf(view)?.id} tree /> : page === 'backlog' ? <Backlog key={view} s={s} project={id} show={view} /> : page === 'direction' ? <DirectionPage s={s} id={id} /> : page === 'marketing' ? <MarketingPage s={s} project={id} tab={view} at={part} /> : page === 'build' ? <Build s={s} project={id} /> : page === 'activity' ? <ActivityPage s={s} /> : page === 'votes' || page === 'vote' ? <Votes s={s} id={page === 'vote' ? Number(id) || undefined : undefined} />
+      : page === 'setup' || (page === '' && !s.settings.ready && !s.projects.length) ? <SetupPage s={s} /> : page === 'enrol' ? <Enrol s={s} /> : page === 'settings' ? <SettingsPage s={s} at={id} /> : page === 'findings' ? <Inbox s={s} project={id} id={Number(view) || undefined} /> : page === 'tree' ? <Inbox s={s} project={id} id={Number(view) || undefined} step={stepOf(view)?.id} tree /> : page === 'backlog' ? <Backlog key={view} s={s} project={id} show={view} /> : page === 'direction' ? <DirectionPage s={s} id={id} /> : page === 'marketing' ? <MarketingPage s={s} project={id} tab={view} at={part} /> : page === 'build' ? <Build s={s} project={id} /> : page === 'activity' ? <ActivityPage s={s} only={scope.ids} /> : page === 'votes' || page === 'vote' ? <Votes s={s} id={page === 'vote' ? Number(id) || undefined : undefined} />
       : page === 'p' ? project ? <ProjectPage key={project.id} s={s} p={project} view={view} tab={part} at={past} /> : <main className="page"><Empty><p>This project is not enrolled.</p><a className="button" href="#/projects">See all projects</a></Empty></main>
-      : s.projects.length && page !== 'projects' && page !== 'map' ? <Start s={s} />
+      : s.projects.length && page !== 'projects' && page !== 'map' ? <Start s={s} only={scope.one} all={() => scope.set('')} />
       : s.projects.length ? <main className="canvas">{page === 'map' ? <div className="flow"><Flow key={s.projects.length} projects={s.projects} /></div> : <Projects s={s} />}{(page === 'map' || s.projects.some(p => asksOf(p).length > 0)) && <Dock s={s} />}</main>
       : <main className="page narrow"><Empty><h1>No projects yet</h1><p>Enrol one and the factory indexes, analyses and documents it, writes a launch plan and sends the first personas.</p><a className="button primary" href="#/enrol">Enrol a project</a></Empty></main>}
   </SettingsNow>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ago, api, useLive, type Design, type Finding, type State, type VoteDetail, type Voter } from './api.ts'
-import { DiscoverTabs } from './Backlog.tsx'
+import { InboxTabs } from './Backlog.tsx'
 import { Icon } from './Icon.tsx'
 import { Plain } from './Pictures.tsx'
 import { Act, Empty, Note, RunLog, shotOf } from './ui.tsx'
@@ -91,7 +91,7 @@ export function Votes({ s, id }: { s: State; id?: number }) {
   if (id) return v ? <VotePage key={v.id} v={v} voters={s.settings.voters} reload={reload} /> : <main className="page">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</main>
   const going = all?.filter(x => x.status !== 'decided') ?? [], done = all?.filter(x => x.status === 'decided') ?? []
   const list = (xs: VoteDetail[]) => <ul className="lines vote-list">{xs.map(x => <li key={x.id}><a href={`#/vote/${x.id}`}><span className={`glyph ${x.status === 'open' || x.status === 'stuck' ? 'asking' : ''}`}><Icon name={x.status === 'decided' ? 'check' : 'vote'} size={14} /></span><span><b>{x.finding?.title ?? 'A removed finding'}</b><small>{[x.project, x.status === 'decided' ? `${x.candidates.find(c => c.id === x.champion)?.title}, ${ago(x.finishedAt)}` : `${STATE[x.status]}, round ${Math.max(1, x.rounds.length)}`].join(' · ')}</small></span><Icon name="right" size={14} /></a></li>)}</ul>
-  return <main className="page board"><header className="board-head"><span className="head-side"><h1>Discover</h1><DiscoverTabs at="votes" /></span></header>
+  return <main className="page board"><header className="board-head"><span className="head-side"><h1>Inbox</h1><InboxTabs at="votes" /></span></header>
     {!all ? <p className="muted">Loading…</p> : !all.length ? <Empty><p>Open a UI or UX finding and choose “Compare designs”, or add “Vote on the design” to a workflow. You then see two designs at a time until one wins.</p><a className="button" href="#/findings">Go to the findings</a></Empty> : <>{going.length > 0 && <section className="section"><h2>Going on</h2>{list(going)}</section>}{done.length > 0 && <section className="section"><h2>Decided</h2>{list(done)}</section>}</>}
   </main>
 }
