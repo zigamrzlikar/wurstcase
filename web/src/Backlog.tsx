@@ -1,6 +1,7 @@
 /** Everything that could be built next, from every source, in one order. */
 import { useEffect, useState } from 'react'
 import { ROUND, worth, type Worth } from '../../server/backlog.ts'
+import { firstBecause } from '../../server/evidence.ts'
 import { planWaits } from '../../server/plan.ts'
 import { api, go, useLive, type Finding, type Overview, type State } from './api.ts'
 import { Logo } from './brand.tsx'
@@ -9,7 +10,7 @@ import { Pill } from './Fixing.tsx'
 import { Icon } from './Icon.tsx'
 import { ProjectPicker } from './ProjectPicker.tsx'
 import { AddRequest } from './Sources.tsx'
-import { Act, Empty, kindLabel, Note, Out, Toggle } from './ui.tsx'
+import { Act, Empty, tagOf, Note, Out, Toggle } from './ui.tsx'
 
 type Standing = 'ranked' | 'check' | 'unproven'
 type Item = Finding & { asks: boolean; standing: Standing }
@@ -21,7 +22,9 @@ const requested = (f: Finding) => !!f.origin || f.also.some(a => a.origin)
 const nameOf = (x: Pick<Finding, 'origin' | 'source'>) => x.origin ? x.origin.type === 'hand' ? 'You' : `${x.origin.name} ${x.origin.key}` : x.source.split(',')[0]
 
 /** The tabs of the first half. */
-export const DiscoverTabs = ({ at }: { at: 'findings' | 'backlog' | 'votes' | 'direction' }) => <nav className="tabs" aria-label="Discover">{([['findings', 'Findings'], ['backlog', 'Backlog'], ['votes', 'Votes'], ['direction', 'Direction']] as const).map(([k, l]) => <a key={k} href={`#/${k}`} aria-current={k === at ? 'page' : undefined}>{l}</a>)}</nav>
+/** On a phone the row of tabs scrolls, and the open one should be in it. */
+export const inView = (nav: HTMLElement | null) => { const on = nav?.querySelector<HTMLElement>('[aria-current]'); if (nav && on) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2 }
+export const DiscoverTabs = ({ at }: { at: 'findings' | 'tree' | 'backlog' | 'votes' | 'direction' | 'marketing' }) => <nav className="tabs" aria-label="Discover" ref={inView}>{([['findings', 'Findings'], ['tree', 'Tree'], ['backlog', 'Backlog'], ['votes', 'Votes'], ['direction', 'Direction'], ['marketing', 'Marketing']] as const).map(([k, l]) => <a key={k} href={`#/${k}`} aria-current={k === at ? 'page' : undefined}>{l}</a>)}</nav>
 
 /** What nobody has proven waits here, and a check costs only what you ask for. */
 function Checks({ rows, projects, checking }: { rows: Item[]; projects: Overview[]; checking: string[] }) {
@@ -36,20 +39,20 @@ function Row({ f, rank, p, picked, pick, checking }: { f: Item; rank: number; ch
   const [open, setOpen] = useState(false), w = worth(f), set = (status: string) => () => api('POST', `/findings/${f.id}`, { status }), waits = planWaits(f) && !f.asks
   return <li className={`bl-row ${picked ? 'picked' : ''}`}>
     <div className="bl-line"><input type="checkbox" aria-label={`Select ${f.title}`} checked={picked} onChange={e => pick(e.target.checked)} /><span className="bl-rank">{f.standing === 'ranked' ? rank : ''}</span>
-      <a className="bl-title" href={`#/findings/${f.projectId}/${f.id}`}><b>{f.title}</b><span>{p && <><Logo p={p} size={16} />{p.name}</>}<span className="tag">{f.core ? 'Core feature' : kindLabel(f.kind)}</span><span className="bl-from"><Icon name={f.origin ? 'intake' : 'search'} size={12} />{nameOf(f)}</span>{f.also.length > 0 && <span className="tag">{f.also.length + 1} reports</span>}</span></a>
+      <a className="bl-title" href={`#/findings/${f.projectId}/${f.id}`}><b>{f.title}</b><span>{p && <><Logo p={p} size={16} />{p.name}</>}<span className="tag">{tagOf(f)}</span><span className="bl-from"><Icon name={f.origin ? 'intake' : 'search'} size={12} />{nameOf(f)}</span>{f.also.length > 0 && <span className="tag">{f.also.length + 1} reports</span>}</span></a>
       <button className="bl-why" aria-expanded={open} title="Why it stands here" onClick={() => setOpen(!open)}><Score w={w} /><Icon name="right" size={13} /></button>
       <span className="bl-acts">{f.working ? <Pill tone="is-live">{f.working.status === 'queued' ? 'Waiting' : f.working.kind === 'propose' ? 'Being planned' : 'At work'}</Pill> : waits ? <a className="button small primary" href={`#/findings/${f.projectId}/${f.id}`}>Read the plan</a>
         : f.asks ? <Act className="small primary" run={set('accepted')}>Yes, build it</Act> : f.status === 'new' ? <Act className="small" run={set('accepted')}>Keep</Act> : p?.canFix ? <StartFix id={f.id}>Build</StartFix> : <Pill tone="good" icon="check">Kept</Pill>}
         {!f.working && f.standing === 'check' && <Act className="small" disabled={checking} run={() => api('POST', `/projects/${f.projectId}/check`, { ids: [f.id] })}>Check</Act>}
         {!f.working && f.status === 'new' && <Act className="small quiet" run={set('dismissed')}>Dismiss</Act>}</span></div>
-    {open && <div className="bl-open"><dl>{PARTS.map(([k, l]) => <div key={k}><dt><i className={`bl-dot bl-${k}`} />{l}<b>{w[k].points} of {w[k].most}</b></dt><dd>{w[k].says}</dd></div>)}</dl>
+    {open && <div className="bl-open">{firstBecause(f) && <p className="bl-first">{firstBecause(f)}.</p>}<dl>{PARTS.map(([k, l]) => <div key={k}><dt><i className={`bl-dot bl-${k}`} />{l}<b>{w[k].points} of {w[k].most}</b></dt><dd>{w[k].says}</dd></div>)}</dl>
       {f.also.length > 0 && <ul className="bl-also" aria-label="Merged into this one">{f.also.map(a => <li key={a.id}><Icon name={a.origin ? 'intake' : 'search'} size={13} /><span><b>{a.title}</b><small>{nameOf(a)}</small></span>{a.origin?.url && <Out href={a.origin.url} icon="intake">Open</Out>}<Act className="small" run={() => api('POST', `/findings/${a.id}/apart`, { from: f.id })}>Take apart</Act></li>)}</ul>}</div>}
   </li>
 }
 
-export function Backlog({ s, project }: { s: State; project?: string }) {
+export function Backlog({ s, project, show }: { s: State; project?: string; /** Which part to open. */ show?: string }) {
   const { data } = useLive<Data>('/backlog'), ids = project?.split(',') ?? [], chosen = s.projects.filter(p => ids.includes(p.id)), at = chosen.map(p => p.id).join(',')
-  const [stands, setStands] = useState<Standing>('ranked'), [from, setFrom] = useState<keyof typeof FROM>('all'), [all, setAll] = useState(false), [more, setMore] = useState(false), [picked, setPicked] = useState<number[]>([]), [error, setError] = useState('')
+  const [stands, setStands] = useState<Standing>(show && show in STANDS ? show as Standing : 'ranked'), [from, setFrom] = useState<keyof typeof FROM>('all'), [all, setAll] = useState(false), [more, setMore] = useState(false), [picked, setPicked] = useState<number[]>([]), [error, setError] = useState('')
   useEffect(() => { setPicked([]); setError('') }, [at, from, stands])
   const near = data?.findings.filter(f => !chosen.length || chosen.some(p => p.id === f.projectId)) ?? [], here = near.filter(f => f.standing === stands), count = (k: Standing) => near.filter(f => f.standing === k).length, fits = (f: Item, k: keyof typeof FROM) => k === 'all' || (k === 'asked') === requested(f), mine = here.filter(f => fits(f, from)), byId = new Map(near.map(f => [f.id, f]))
   const pairs = data?.pairs.flatMap(([a, b]) => { const x = byId.get(a), y = byId.get(b); return x && y ? [[x, y]] : [] }) ?? [], chosenRows = picked.filter(i => byId.has(i))

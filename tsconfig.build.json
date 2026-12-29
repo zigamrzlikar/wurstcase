@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "noEmit": false, "outDir": "lib", "rootDir": "server", "rewriteRelativeImportExtensions": true, "types": ["node"] },
+  "compilerOptions": { "noEmit": false, "declaration": true, "outDir": "lib", "rootDir": "server", "rewriteRelativeImportExtensions": true, "types": ["node"] },
   "include": ["server"]
 }

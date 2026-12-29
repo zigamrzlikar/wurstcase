@@ -41,9 +41,9 @@ test('a conversation is kept only when asked, and the choice reaches both agents
   assert.deepEqual([y.includes('-m'), y.includes('--ephemeral')], [false, true])
 })
 
-test('limits are kept for each agent, and choices for building are checked', () => {
+test('limits are kept for each agent, and choices for building are checked', async () => {
   const u = { fiveHour: null, sevenDay: 0.5, sevenDayResetsAt: null, at: 1 }
-  settings.setUsage(u, 'codex')
-  assert.deepEqual([settings.usage('codex').sevenDay, settings.usage('claude').sevenDay], [0.5, null])
-  assert.deepEqual(setupPatch({ build: { agent: 'codex', model: 'opus', effort: 'nonsense' } }, settings.get()).build, { agent: 'codex', model: '', effort: 'high' })
+  await settings.setUsage(u, 'codex')
+  assert.deepEqual([(await settings.usage('codex')).sevenDay, (await settings.usage('claude')).sevenDay], [0.5, null])
+  assert.deepEqual(setupPatch({ build: { agent: 'codex', model: 'opus', effort: 'nonsense' } }, await settings.get()).build, { agent: 'codex', model: '', effort: 'high' })
 })

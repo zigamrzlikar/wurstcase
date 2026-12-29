@@ -3,14 +3,17 @@
  * It never sees, stores or passes on a sign-in, and it has no sign-in of its own.
  */
 import { claude } from './claude.ts'
-import { codex } from './codex.ts'
+import { codex, codexPicture } from './codex.ts'
 import { crewFor, within, type Crew, type Model } from './crew.ts'
 import { projects, settings } from '../db.ts'
 import { OWN } from '../workflow.ts'
 import { AgentError, wishes, type Agent, type AgentJob } from './shared.ts'
-import type { Account, AgentId } from '../types.ts'
+import { onThisComputer } from '../scope.ts'
+import type { Account, AgentId, RunKind, Thread } from '../types.ts'
 
 export { AgentError, wishes, type AgentJob } from './shared.ts'
+
+export { codexPicture }
 
 export const AGENTS: Record<AgentId, Agent> = { claude, codex }
 
@@ -33,9 +36,10 @@ export function refusal(a: Agent, account: Account, apiBilling: boolean): string
 
 /** Stops with a sentence you can act on when an agent cannot work, and gives back its program otherwise. */
 export async function ready(a: Agent): Promise<string> {
+  if (!onThisComputer()) throw new AgentError(`${a.label} works only with Wurstcase on your own computer`, 0)
   if (process.env.FACTORY_QUIET !== '1') {
     // A refusal is looked at again, because you may just have signed in.
-    const { apiBilling } = settings.get(), why = refusal(a, await accountOf(a.id), apiBilling) && refusal(a, await accountOf(a.id, true), apiBilling)
+    const { apiBilling } = await settings.get(), why = refusal(a, await accountOf(a.id), apiBilling) && refusal(a, await accountOf(a.id, true), apiBilling)
     if (why) throw new AgentError(why, 0)
   }
   const bin = a.find()
@@ -54,32 +58,65 @@ export async function modelsOf(id: AgentId): Promise<Model[]> {
 }
 
 /** Who does the job that is running now. */
-export const crewNow = (): Crew => { const { kind, set } = wishes.getStore() ?? {}; return crewFor(settings.get(), !!kind && OWN.has(kind), set) }
+export const crewNow = async (): Promise<Crew> => { const { kind, set } = wishes.getStore() ?? {}; return crewFor(await settings.get(), !!kind && OWN.has(kind), set) }
 
+/** One piece of work for one agent, with everything that was chosen for it. */
+export interface Task extends AgentJob {
+  crew: Crew
+  /** Where it stops, in dollars. */
+  maxCost: number
+  /** The step of the workflow it belongs to. */
+  kind?: RunKind
+  /** The job it is done for. One job can start several agents. */
+  run?: number
+  /** What its conversation is called, where one is kept. */
+  name?: string
+  /** Called when the agent starts, and again once its conversation has a number. */
+  opened?: (t: Thread) => void
+}
+/** Whoever does the work of a step: programs on this computer, or models over an API. */
+export interface Agents {
+  /** Gives back what the schema asks for and what it cost. Throws an AgentError with the cost so far when it fails, reaches the limit or is cancelled. */
+  run: (task: Task) => Promise<{ output: any; cost: number }>
+  /** The ones that work by themselves, so that a limit on one of them holds the automatic jobs. */
+  inUse: () => Promise<AgentId[]>
+  /** Asks for limits that nobody reports by themselves. */
+  look: () => Promise<void>
+}
+
+/** Claude Code and Codex, as you installed them. */
+export const programs: Agents = {
+  async run(task) {
+    const { opened, name, maxCost, crew: who, kind: _, run: __, ...job } = task, a = AGENTS[who.agent], bin = await ready(a)
+    // Not every model can think that hard, and one that cannot refuses the whole job.
+    if (a.id === 'codex' && who.effort && process.env.FACTORY_QUIET !== '1') { const all = await modelsOf('codex'); who.effort = within(who.effort, all.find(m => who.model ? m.id === who.model : m.first)) }
+    if (job.signal.aborted) throw new AgentError('Cancelled', 0)
+    const at = Date.now(), tell = (id: string | null) => opened?.({ id, ...who, cwd: job.cwd, at }), secret = !!job.mcp?.secret
+    tell(null)
+    try { return await a.run(bin, job, { crew: who, maxCost, ...(opened && !secret && { keep: { name: name ?? 'Factory', opened: tell } }) }) }
+    finally { if (a.usage) void a.usage(bin).then(async u => { if (u) await settings.setUsage(u, a.id) }).catch(() => {}) }
+  },
+  async inUse() {
+    const s = await settings.get(), own = (await projects.all()).flatMap(p => p.config.workflow?.steps ?? []).filter(x => x.set?.agent).map(x => crewFor(s, OWN.has(x.kind!), x.set).agent)
+    return [...new Set([crewFor(s, false).agent, crewFor(s, true).agent, ...own])]
+  },
+  async look() {
+    for (const id of await programs.inUse()) {
+      const a = AGENTS[id], bin = a.find(), u = bin && a.usage ? await a.usage(bin).catch(() => null) : null
+      if (u) await settings.setUsage(u, id)
+    }
+  },
+}
+let working = programs
+export const useAgents = (a: Agents) => { working = a }
+export const inUse = () => working.inUse()
+export const lookAtUsage = () => working.look()
+
+/** Gives a job to whoever works here, with what you asked of the step and the rules every agent has to keep. */
 export async function runAgent<T>(job: AgentJob): Promise<{ output: T; cost: number }> {
-  const s = settings.get(), { note, set, name, thread } = wishes.getStore() ?? {}, who = crewNow(), a = AGENTS[who.agent]
+  const s = await settings.get(), { note, set, name, thread, kind, run } = wishes.getStore() ?? {}
   // An agent that knows the code and can search must not carry one into the other.
   if (job.tools.includes('Read') && job.tools.includes('WebSearch')) job = { ...job, system: `${job.system}\nThis product is private. Never put its name, code, addresses or internal details in a web search. Search by category or by technique.` }
   if (note) job = { ...job, prompt: `${job.prompt}\n\nThe founder asked for this in particular. Follow it where it fits the task and the rules above:\n${note}` }
-  const bin = await ready(a)
-  // Not every model can think that hard, and one that cannot refuses the whole job.
-  if (a.id === 'codex' && who.effort && process.env.FACTORY_QUIET !== '1') { const all = await modelsOf('codex'); who.effort = within(who.effort, all.find(m => who.model ? m.id === who.model : m.first)) }
-  if (job.signal.aborted) throw new AgentError('Cancelled', 0)
-  const at = Date.now(), tell = (id: string | null) => thread?.({ id, ...who, cwd: job.cwd, at }), secret = !!job.mcp?.secret
-  tell(null)
-  try { return await a.run(bin, job, { crew: who, maxCost: Number(set?.maxCost) || s.maxCostPerRun, ...(thread && !secret && { keep: { name: name ?? 'Factory', opened: tell } }) }) }
-  finally { if (a.usage) void a.usage(bin).then(u => { if (u) settings.setUsage(u, a.id) }, () => {}) }
-}
-
-/** The agents that work by themselves here: the usual ones, and any a step of a workflow asks for. */
-export function inUse(): AgentId[] {
-  const s = settings.get(), own = projects.all().flatMap(p => p.config.workflow?.steps ?? []).filter(x => x.set?.agent).map(x => crewFor(s, OWN.has(x.kind!), x.set).agent)
-  return [...new Set([crewFor(s, false).agent, crewFor(s, true).agent, ...own])]
-}
-/** Looks at the limits of agents that do not report them by themselves. */
-export async function lookAtUsage() {
-  for (const id of inUse()) {
-    const a = AGENTS[id], bin = a.find(), u = bin && a.usage ? await a.usage(bin).catch(() => null) : null
-    if (u) settings.setUsage(u, id)
-  }
+  return working.run({ ...job, crew: await crewNow(), maxCost: Number(set?.maxCost) || s.maxCostPerRun, kind, run, name, opened: thread })
 }

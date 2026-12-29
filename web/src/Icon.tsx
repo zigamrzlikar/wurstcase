@@ -1,5 +1,8 @@
 import type { Step } from '../../server/types.ts'
+/** Marketing steps borrow the signs of steps that do something alike. */
+const BORROWED: Record<string, IconName> = { 'm-market': 'web', 'm-brief': 'document', 'm-words': 'complaints', 'm-viewers': 'persona', 'm-platforms': 'web', 'm-watch': 'competitors', 'm-ads': 'search', 'm-signals': 'analyse', 'm-teardown': 'arrange', 'm-answers': 'ask', 'm-strategy': 'direction', 'm-ideas': 'note', 'm-formats': 'decide', 'm-hooks': 'type', 'm-drafts': 'edit', 'm-adverts': 'marketing', 'm-visuals': 'visual', 'm-reuse': 'again', 'm-facts': 'verify', 'm-reading': 'expect', 'm-doubt': 'critique', 'm-voice': 'complaints', 'm-landing': 'web', 'm-policy': 'verify', 'm-publish': 'out', 'm-results': 'analyse', 'm-promote': 'marketing', 'm-tests': 'half', 'm-moments': 'refer', 'm-replies': 'complaints', 'm-people': 'persona', 'm-own': 'edit' }
 const PATHS = {
+  marketing: 'M3 6.5v3h2.2l5.8 3v-9l-5.8 3ZM13.2 6.4c.7.9.7 2.3 0 3.2M5.5 9.6l.8 3.4',
   direction: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM10.7 5.3 9.2 9.2 5.3 10.7 6.8 6.8Z',
   cost: 'M10.8 5.2C10.3 4.3 9.3 3.9 8 3.9c-1.6 0-2.8.7-2.8 1.9 0 2.9 5.8 1.3 5.8 4.3 0 1.3-1.3 2-3 2-1.4 0-2.6-.5-3.1-1.5M8 2.3v11.4',
   out: 'M6.5 3.5h-3v9h9v-3M9.5 3h3.5v3.5M13 3 7.5 8.5', search: 'M11 11l3.5 3.5M12.5 7.25a5.25 5.25 0 1 1-10.5 0 5.25 5.25 0 0 1 10.5 0Z', plus: 'M8 3v10M3 8h10', close: 'M4 4l8 8M12 4l-8 8',
@@ -17,7 +20,7 @@ const PATHS = {
 }
 export type IconName = keyof typeof PATHS
 export const Icon = ({ name, size = 16 }: { name: IconName; size?: number }) => <svg className="icon" width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={PATHS[name]} /></svg>
-export const glyph = (kind: string): IconName => kind === 'retest' || kind === 'tryout' ? 'persona' : kind in PATHS ? kind as IconName : 'ask'
-const HOLD = { approve: 'check', for: 'pause', until: 'clock', changes: 'search' } as const
+export const glyph = (kind: string): IconName => BORROWED[kind] ?? (kind === 'retest' || kind === 'tryout' ? 'persona' : kind in PATHS ? kind as IconName : 'ask')
+const HOLD = { approve: 'check', for: 'pause', until: 'clock', changes: 'search', ideas: 'pick', material: 'edit', pieces: 'check', question: 'ask' } as const
 /** The sign of a step, whatever its type. */
 export const iconOf = (s: Pick<Step, 'type' | 'kind' | 'hold'>): IconName => s.type === 'decide' ? 'decide' : s.type === 'wait' ? HOLD[s.hold ?? 'approve'] : glyph(s.kind ?? 'ask')

@@ -1,6 +1,7 @@
 /** What a project's workflow can contain, which one suits it, and how it can be changed. Used by the server and the page. */
 import { CORE_READY } from './early.ts'
 import { cleanSet } from './fields.ts'
+import { isMarketing, MARKETING } from './marketing.ts'
 import type { Fact, Feed, Group, Hold, Link, Looks, Place, Rule, RunKind, Step, StepState, Tier, Workflow } from './types.ts'
 
 export const START = 'start'
@@ -11,7 +12,7 @@ const TAKEN = [START, 'project', 'findings', LINEAR]
 export const JOBS: Partial<Record<RunKind, { label: string; hint: string }>> = {
   index: { label: 'Index', hint: 'Reads files, stack, tests and git history. Uses no agent.' },
   analyse: { label: 'Analyse', hint: 'Features, risks, readiness and who it is for' },
-  core: { label: 'Missing core features', hint: 'What the idea still needs before it works, in the order to build it. Sets polish aside' },
+  core: { label: 'Missing core features', hint: 'What the idea needs or the product already offers, and is not built yet, in the order to build it' },
   document: { label: 'Document', hint: 'Writes the overview page' },
   plan: { label: 'Launch plan', hint: 'Phases and tasks up to a launch' },
   complaints: { label: 'Real complaints', hint: 'What people write about similar products' },
@@ -30,6 +31,7 @@ export const JOBS: Partial<Record<RunKind, { label: string; hint: string }>> = {
   compare: { label: 'Compare before and after', hint: 'A persona uses today\'s version and the changed one, and says which is better' },
   intake: { label: 'Bring in requests', hint: 'From GitHub issues, Linear, Jira or another tool. Uses no agent' },
   notify: { label: 'Send a message', hint: 'To this computer, Slack, Discord or a webhook' },
+  ...Object.fromEntries(MARKETING.filter(s => isMarketing(s.id)).map(s => [s.id, { label: s.label, hint: s.hint }])),
 }
 /** These work on findings or say something about the workflow, so what they did belongs to their step and not to the project. */
 export const OWN = new Set<RunKind>(['pick', 'vote', 'fix', 'retest', 'notify', 'intake', 'tryout', 'expect', 'critique', 'compare', 'propose'])
@@ -67,6 +69,10 @@ export const HOLDS: Record<Hold, { label: string; title: string; hint: string }>
   for: { label: 'Some hours', title: 'Pause', hint: 'Goes on by itself after a while' },
   until: { label: 'A time of the day', title: 'Wait for the morning', hint: 'Such as 09:00 on weekdays, so you are there when it builds' },
   changes: { label: 'Open changes', title: 'Wait for my reviews', hint: 'Until you looked through the pull requests that are open' },
+  ideas: { label: 'My choice of ideas', title: 'Pick ideas', hint: 'Shows the new marketing ideas. Only what you pick is written' },
+  material: { label: 'A note from me', title: 'Your raw material', hint: 'Until you wrote a note this week. First-person pieces come from it' },
+  pieces: { label: 'My answer for each piece', title: 'Approve each piece', hint: 'Until every piece has a yes, a change or a no from you' },
+  question: { label: 'My answer to a question', title: 'Ask me something', hint: 'Asks one question and waits. Later steps read your answer' },
 }
 
 /** Ready-made requests, so a custom step does not start from an empty box. */
@@ -93,7 +99,11 @@ export function suggest(p: Suits): { workflow: Workflow; why: string[] } {
   link(START, job('index'))
   link('index', rule('changed', 'New code?', 'codeChanged', 1))
   link('changed', job('analyse'), 'Yes')
-  link('analyse', job('document')); if (!early) link('analyse', job('plan'))
+  link('analyse', job('document'))
+  if (!early) {
+    link('analyse', job('core', { carryOn: true })); link('core', job('plan'))
+    why.push('A step compares what the product offers, on its landing page and in its plans, with what is built. What is missing is built first.')
+  }
   why.push('When the code is unchanged, it goes straight to people and rivals and keeps the last analysis.')
   /** Everything about the market and people starts from here, with or without new code. */
   const then = (to: string) => { link(early ? 'analyse' : 'plan', to); link('changed', to, 'No') }
@@ -115,7 +125,7 @@ export function suggest(p: Suits): { workflow: Workflow; why: string[] } {
     why.push('It has a web page, so two steps judge the experience and the look against what this kind of product needs.')
   }
   if (plans) {
-    then(step({ id: 'plans', type: 'ask', title: 'Do the plans deliver?', looks: 'code', carryOn: true, skipDays: 30, note: `Compare what each plan promises on the pricing and billing pages with what the code really gives: ${p.tiers.map(t => t.label).join(', ')}. Report limits that are not enforced, benefits that do not exist, and differences a customer cannot see before paying.` }))
+    then(step({ id: 'plans', type: 'ask', title: 'Do the plans deliver?', looks: 'code', carryOn: true, skipDays: 30, note: `Compare what each plan promises on the pricing and billing pages with what the code really gives: ${p.tiers.map(t => t.label).join(', ')}. Report limits that are not enforced, benefits that still have to be built, and differences a customer cannot see before paying.` }))
     ends.push('plans'); why.push(`It has ${p.tiers.length} kinds of account, so a step compares what each plan promises with what it gives.`)
   }
   if (early) {

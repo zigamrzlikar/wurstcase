@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { DATA_DIR, executable, githubCli, locate } from './config.ts'
-import { findings, runs } from './db.ts'
+import { atomic, findings, runs } from './db.ts'
 import { git } from './discover.ts'
 import { newestBranch } from './source.ts'
 import { gitEnv } from './system.ts'
+import { onThisComputer } from './scope.ts'
 import type { Finding, Project, PullRequest, Repo, Retest } from './types.ts'
 
 const exec = promisify(execFile)
@@ -41,12 +42,14 @@ async function keepWork(dir: string): Promise<string | undefined> {
   return name
 }
 /** Removes clones nobody needs: without an open pull request, not touched for two weeks, and with nothing in them that is only there. */
-export function tidyClones(now = Date.now()) {
+export async function tidyClones(now = Date.now()) {
+  // A server for others may share a folder with somebody's own Wurstcase, whose findings it does not know.
+  if (!onThisComputer()) return
   const root = join(DATA_DIR, 'fixes')
   if (!existsSync(root)) return
   for (const id of readdirSync(root).filter(x => /^\d+$/.test(x))) {
-    const f = findings.get(+id)
-    if (f && (f.working || f.fix?.prs.some(p => p.state === 'open') || runs.active().some(r => r.params.findingId === f.id) || now - Math.max(f.fix?.at ?? 0, ...runs.forFinding(f.id).map(r => r.finishedAt ?? now)) < 14 * 86_400_000)) continue
+    const f = await findings.get(+id)
+    if (f && (f.working || f.fix?.prs.some(p => p.state === 'open') || (await runs.active()).some(r => r.params.findingId === f.id) || now - Math.max(f.fix?.at ?? 0, ...(await runs.forFinding(f.id)).map(r => r.finishedAt ?? now)) < 14 * 86_400_000)) continue
     if (!hasOwnWork(+id)) forget(+id)
   }
 }
@@ -109,6 +112,18 @@ export async function githubLabels(p: Pick<Project, 'repos'>): Promise<string[]>
   return [...new Set<string>(lists.flat())]
 }
 
+/** The GitHub repositories of a project, as owner/name. */
+export const namesOf = (p: Pick<Project, 'repos'>) => [...new Set(p.repos.filter(onGithub).map(r => githubName(origin(r))!))]
+export interface Pull { github: string; number: number; title: string; body: string; url: string; branch: string; draft: boolean; state: 'open' | 'merged'; at: number }
+/** The open pull requests of a repository, and those merged last. */
+export async function githubPulls(repo: string): Promise<Pull[]> {
+  const list = async (state: Pull['state']) => (JSON.parse(await run('gh', ['pr', 'list', '-R', repo, '--state', state, '--limit', '60', '--json', 'number,title,body,url,headRefName,isDraft,createdAt'], DATA_DIR).catch((e: any) => {
+    const why = String(e.stderr || e.message)
+    throw new Error(/auth login|HTTP 401/.test(why) ? 'GitHub is not signed in' : why.trim().split('\n')[0].slice(0, 160))
+  }) || '[]') as any[]).map((p): Pull => ({ github: repo, number: p.number, title: p.title, body: p.body ?? '', url: p.url, branch: p.headRefName, draft: p.isDraft, state, at: Date.parse(p.createdAt) }))
+  return (await Promise.all([list('open'), list('merged')])).flat()
+}
+
 export interface Issue { repo: string; number: number; title: string; body: string; url: string; labels: { name: string }[] }
 /** Open issues of the project's own repositories, or of another one, through the GitHub sign-in you already have. */
 export async function githubIssues(p: Pick<Project, 'repos'>, other: string, search: string, most: number, signal: AbortSignal): Promise<Issue[]> {
@@ -133,25 +148,27 @@ const STATE = 'number,url,state'
 async function arrived(f: Finding): Promise<boolean> {
   const w = f.fix!.cloud!, mark = markOf(f.fix!.runId)
   const all: any[] = JSON.parse(await run('gh', ['pr', 'list', '-R', w.github, '--state', 'all', '--limit', '60', '--json', `${STATE},body,title,headRefName,baseRefName,headRefOid,files`], DATA_DIR))
-  const pr = all.find(p => p.body?.includes(mark) || p.headRefName === mark), now = findings.get(f.id)
-  if (now?.fix?.cloud?.state !== 'working') return false
-  if (!pr) { if (Date.now() - w.at > 86_400_000) findings.setFix(f.id, { ...now.fix, cloud: { ...w, state: 'silent' } }); return false }
-  const state = pr.state.toLowerCase() as PullRequest['state']
-  findings.setFix(f.id, { ...now.fix, result: 'opened', title: pr.title, branch: pr.headRefName, cloud: { ...w, state: 'opened' }, prs: [{ repo: w.repo, github: w.github, number: pr.number, url: pr.url, branch: pr.headRefName, base: pr.baseRefName, commit: pr.headRefOid, files: (pr.files ?? []).map((x: any) => x.path), state }] })
-  return state === 'open'
+  const pr = all.find(p => p.body?.includes(mark) || p.headRefName === mark)
+  return atomic(async () => {
+    const now = await findings.get(f.id)
+    if (now?.fix?.cloud?.state !== 'working') return false
+    if (!pr) { if (Date.now() - w.at > 86_400_000) await findings.setFix(f.id, { ...now.fix, cloud: { ...w, state: 'silent' } }); return false }
+    const state = pr.state.toLowerCase() as PullRequest['state']
+    await findings.setFix(f.id, { ...now.fix, result: 'opened', title: pr.title, branch: pr.headRefName, cloud: { ...w, state: 'opened' }, prs: [{ repo: w.repo, github: w.github, number: pr.number, url: pr.url, branch: pr.headRefName, base: pr.baseRefName, commit: pr.headRefOid, files: (pr.files ?? []).map((x: any) => x.path), state }] })
+    return state === 'open'
+  })
 }
 export const markOf = (runId: number) => `factory-cloud-${runId}`
 
 /** Learns which pull requests you merged or closed, and gives back the findings whose change just arrived from the cloud. */
 export async function syncPulls(): Promise<Finding[]> {
   const news: Finding[] = []
-  for (const f of findings.all()) {
+  for (const f of await findings.all()) {
     if (f.fix?.cloud?.state === 'working') { if (await arrived(f).catch(e => { console.error(`Pull requests of ${f.fix!.cloud!.github}: ${e.message}`); return false })) news.push(f); continue }
     if (!f.fix?.prs.some(p => p.state === 'open')) continue
     const prs = await Promise.all(f.fix.prs.map(async p => p.state !== 'open' ? p : { ...p, state: JSON.parse(await run('gh', ['pr', 'view', String(p.number), '-R', p.github, '--json', 'state'], DATA_DIR)).state.toLowerCase() as PullRequest['state'] }))
-    const now = findings.get(f.id)
     if (!prs.some(p => p.state === 'open') && !hasOwnWork(f.id)) forget(f.id)
-    if (now?.fix && prs.some((p, i) => p.state !== f.fix!.prs[i].state)) findings.setFix(f.id, { ...now.fix, prs: now.fix.prs.map(p => prs.find(x => x.url === p.url) ? { ...p, state: prs.find(x => x.url === p.url)!.state } : p) })
+    if (prs.some((p, i) => p.state !== f.fix!.prs[i].state)) await atomic(async () => { const now = await findings.get(f.id); if (now?.fix) await findings.setFix(f.id, { ...now.fix, prs: now.fix.prs.map(p => prs.find(x => x.url === p.url) ? { ...p, state: prs.find(x => x.url === p.url)!.state } : p) }) })
   }
   return news
 }

@@ -1,4 +1,4 @@
-/** The first page: every project on one line, with the same steps in the same columns. */
+/** Every project on one line, with the same steps in the same columns. */
 import { Fragment, useState, type CSSProperties } from 'react'
 import { sides } from '../../server/workflow.ts'
 import { ago, span, usd, useLive, type Doings, type Listed, type Overview, type RunKind, type State, type Step } from './api.ts'
@@ -50,6 +50,10 @@ function needOf(p: Overview, front: Step[], s: State): Need | null {
   if (votes.length) return { rank: 0, text: votes.length > 1 ? `${votes.length} votes need you` : 'A vote needs you', to: `/vote/${votes[0].id}` }
   if (needsYou(p.course)) return { rank: 0, text: p.course.review!.status === 'open' ? 'Choose a direction' : 'A direction review needs you', to: `/direction/${p.course.review!.id}` }
   if (p.build.plan) return { rank: 0, text: p.build.plan > 1 ? `${p.build.plan} plans need your yes` : 'A plan needs your yes', to: `/build/${p.id}` }
+  if (p.build.review) return { rank: 0, text: p.build.review > 1 ? `${p.build.review} changes to review` : 'A change to review', to: `/build/${p.id}` }
+  if (p.pulls) return { rank: 0, text: p.pulls > 1 ? `${p.pulls} changes on GitHub` : 'A change on GitHub', to: '/' }
+  if (p.build.asked) return { rank: 0, text: p.build.asked > 1 ? `${p.build.asked} requests need your yes` : 'A request needs your yes', to: `/build/${p.id}` }
+  if (p.stuck) return { rank: 1, text: p.stuck > 1 ? `${p.stuck} builds failed` : 'A build failed', to: `/build/${p.id}` }
   const failed = p.workflow.steps.find(t => toneOf(p, t) === 'failed')
   if (failed) return { rank: 1, text: `${COLUMNS.find(c => c.kinds.includes(failed.kind!))?.title ?? failed.title} failed`, to: `/p/${p.id}/${failed.id}` }
   const mine = s.active.filter(r => r.projectId === p.id), now = mine.find(r => r.status === 'running')

@@ -15,6 +15,7 @@ import { Mark } from './Rivals.tsx'
 import { aheadOf, useField } from './rivals.ts'
 import { Beat, RunsNow, runsOf, Took } from './Runs.tsx'
 import { steady } from './steady.ts'
+import { MapOverview } from './MapOverview.tsx'
 import { figuresOf, lineTone, noteOf, sourcesOf, standing, toneOf, visitsOf, type Source, type Tone } from './steps.ts'
 
 export type Places = Record<string, Place>
@@ -315,6 +316,7 @@ export function Flow({ projects, expanded = false, selected, panel = 0, edit, mo
       onNodeDrag={(_, n) => setHeld(dragged(n))} onNodeDragStop={(_, n) => { const all = dragged(n); setHeld(all); void move?.(all).then(ok => ok || setHeld(null)) }} nodeDragThreshold={5}
       nodesDraggable={!!move} nodesConnectable={!!edit} nodesFocusable={false} edgesFocusable={false} elementsSelectable={false} panOnScroll proOptions={{ hideAttribution: true }}>
       <Background variant={BackgroundVariant.Cross} gap={36} size={5} color="var(--grid)" />
+      <MapOverview<FlowNode> look={n => n.data.step ? toneOf(n.data.p, n.data.step) : ''} cover={panel} />
     </ReactFlow>
     {expanded && projects[0] && <Way p={projects[0]} show={show} presets={presets} />}
     <div className="zoom float" role="group" aria-label="Zoom">

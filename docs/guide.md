@@ -21,7 +21,20 @@ I built Wurstcase because I wanted a second opinion on my backlog. The useful bi
 
 ## How it works
 
-Open a project to see its workflow. **Discover** looks for things worth working on. A *finding* can be a missing feature, a bug or a suggestion. The backlog puts those findings alongside requests from people who use your product.
+**Overview** is the first page. It lists what cannot go on without you in any project: questions, directions, draft pull requests, plans, votes, failed work and requests. Below that is what to do next. Direction and core features come first, then the other findings in backlog order. Pull requests you opened yourself appear too, read from GitHub every five minutes with your own sign-in; drafts are listed apart. A pull request that says "Fixes finding 12" takes that finding out of the order. One that only names a finding is shown beside it.
+
+**Projects** lists every project. Open one to see its workflow. **Discover** looks for things worth working on. A *finding* can be a missing feature, a bug or a suggestion. The backlog puts those findings alongside requests from people who use your product.
+
+**Discover → Findings** puts every open finding in order for you. You don't have to fill in anything.
+
+- **Team** says who should pick it up: Product, Engineering, Design, AI, Growth, or Trust and legal. It follows from the part of the product the finding is about.
+- **Milestone** says when it matters. *Must haves* are core features, promises, your chosen direction and proven dangers to people. *Safe and reliable* holds the important faults. *Ready to grow* holds launch tasks and what is worth doing before more people come. *Polished* holds the small things. What is set aside until the core works, and guesses that nobody could prove, are under *Not planned*.
+- **Timeline** estimates when each milestone is reached, one after the other. It counts a medium job as two small ones and a large job as four, and divides by the pace you set for the project. Ten small jobs a week is only a starting point, so change it to fit you. Give a milestone a date and the timeline says whether you will make it.
+- **This week** lists what fits into the coming week at that pace, starting with work already under way.
+
+Open a finding to see why it was put there or to choose another team or milestone. Tick several to move them together. Your choice stays until you set it back to automatic. An issue sent to Linear names the team and the milestone in its text.
+
+**Discover → Tree** shows the findings of all projects on one tree. Nine areas such as *Auth and core behaviour* split into topics such as *Login and sign-up*, and each mark behind a topic is a finding in the colour of its importance. The tree fits your screen. Click an area or a topic to zoom to it, click a finding to open it, and drag, scroll or pinch to move around. Findings are sorted by the words in their title and description, without an agent run, so one can end up on a branch you wouldn't expect.
 
 **Build** is where you take a closer look at a proposal, approve a plan or review a draft pull request. You can use Discover on its own and do the work yourself.
 
@@ -40,6 +53,8 @@ Open **Discover → Backlog**. Leave **All projects** selected to compare projec
 </picture>
 
 Only proven findings, core features, requests and items you kept get a place **In order**. A finding nobody has checked waits under **Not checked yet**, and one the agent couldn't prove goes to **Not proven**. **Check the top 10** tries the ten that would matter most, so you decide how much of your plan goes into checking. **Keep** moves anything into the order without a check.
+
+Core features, anything your product already offers but hasn't built, and work that serves the direction you chose come before everything else. The only faults that rank beside them are proven ones that put people or their data in danger. Within each group, the score decides.
 
 Click a score to see how Wurstcase arrived at it.
 
@@ -87,7 +102,9 @@ If Loopstitch can count rows but forgets which one you were on as soon as you cl
 
 **Missing core features** suggests a build order, the smallest useful version of each feature and a way to check it. These items carry the **Core feature** label. You can keep them, build them or send them to Linear.
 
-The suggested workflow postpones design reviews, launch checks and growth work. It also asks personas and competitor research to skip gaps you already know about. Smaller improvements wait under **Findings → Once the core works**. Choose **Do it now** to bring one back early. The rest return when the project leaves the early stage.
+If a pricing table, a landing page or a “coming soon” label promises something that isn't there yet, Wurstcase suggests building it. These items carry the **Already offered** label, and this check runs for launched products too. An older finding that asked to remove the promise is turned into the feature, unless you kept it. Claims that no feature could make true, such as invented reviews, still get corrected.
+
+The suggested workflow postpones design reviews, launch checks and growth work. It also asks personas and competitor research to skip gaps you already know about. Smaller improvements wait under **Findings → Not planned**. Choose **Do it now** to bring one back early. The rest return when the project leaves the early stage.
 
 ## Working from evidence
 
@@ -99,14 +116,14 @@ Turn on **Work from evidence** in the project settings to follow up.
 2. **Personas** are simulated users. Wurstcase gives them goals based on those complaints and checks what happens in your product. You can still run the original personas by hand.
 3. **Proof** checks up to ten findings per run against the code and, when available, the running app. Use the evidence filter in **Findings** to see guesses, housekeeping, unchecked items and reports that didn't hold up.
 
-The first five proven findings in this view reflect harm, reach and supporting complaints. The backlog also considers effort, so the order can differ. With this setting on, only proven findings qualify for automatic export to Linear.
+With this setting on, only proven findings qualify for automatic export to Linear.
 
 ## Is this the right product?
 
 Four hundred good findings can still belong to the wrong product. Open **Discover → Direction** and start a review when you want to question the product itself.
 
 1. **The verdict.** An agent writes down who the product is for, what it solves and why somebody would choose it, then looks for evidence against each claim. It can say keep going, narrow the focus, redesign it, change direction or that there isn't enough evidence. Unproven findings are left out, and a verdict that rests on too little is turned into “Not enough evidence”.
-2. **Other directions.** Unless the verdict is to keep going, you get two or three, each with screens you can click through and a list of what to keep, change and remove.
+2. **Other directions.** Unless the verdict is to keep going, you get two or three, each with realistic screens you can click through and a list of what to keep, change and remove.
 3. **Trials.** Personas try the same task in today's product and in each direction, without knowing which one the review prefers. Today's product can win.
 4. **The case against.** Another agent argues against the favourite and plans a small test with real people. Personas are played by an agent, so they can't tell you what people want.
 5. **Your choice.** Nothing changes before you choose, and keeping today's version is always one of the choices. A new direction goes to every agent from then on. Findings it needs move up, those that no longer matter are set aside, and the way there is split into steps that each wait for your yes. You can take the direction back.
@@ -137,6 +154,9 @@ Open **Presets** on either side of the workflow. Changing one side leaves the ot
 | Design review | Reviews the experience and visual design, then runs persona visits. |
 | Fits this project | Uses the suggested steps for the product's stage, platform and plans. |
 | Everything | Adds more research and checks. This uses the most of your agent allowance. |
+| Marketing and ads | Goes from what people say to pieces you can post. You pick the ideas and approve each piece. |
+| Marketing, look round | Reads results, signals and teardowns, then offers ten ideas. |
+| Marketing, write | Drafts the ideas you picked and has them read before you see them. |
 
 | Build | What it does |
 | --- | --- |
@@ -165,7 +185,7 @@ You can repeat a step with different instructions, personas, effort or cost limi
 
 **Decisions** can use a number, an agent's judgement or your answer. For example, check for new commits before repeating an analysis. You can limit how often a branch loops back, skip recent work or use **Sort by type** to run several branches. A failed step waits for **Continue** unless you've told it to carry on.
 
-**Pick findings** starts with the highest ranked items that match your filters. You can ask the agent to pick and explain its choices instead. Add a vote to compare two designs at a time. The winner faces the next option until you settle on one. You can submit your own design or ask for another.
+**Pick findings** starts with the highest ranked items that match your filters. You can ask the agent to pick and explain its choices instead. Add a vote to compare two designs at a time. The winner faces the next option until you settle on one. You can submit your own design or ask for another. The designs are shown as [realistic pictures](setup.md#realistic-pictures) of the finished product, and the agent that builds the winner also gets the page behind the picture.
 
 You can exclude sources, add a pause or ask for approval before the agent writes any code. Afterwards, you can have a persona try the change and get a notification when it's done. The [workflow notes](custom-workflows.md) explain what passes from one step to the next.
 
@@ -176,6 +196,38 @@ Under **Read from**, choose your local folder, including uncommitted changes, or
 Scheduled jobs are off by default. Once enabled, the scheduler repeats jobs you've run at least once. When the last index is a week old, Wurstcase checks for new commits and reruns the workflow if it finds any.
 
 Persona visits repeat weekly. Competitor research and, if enabled, complaint research repeat every 30 days. You can change these intervals per project. Wurstcase checks for overdue jobs when you start it again.
+
+## Marketing and ads
+
+The last branch of **Discover → Tree** holds 36 marketing steps. Open one to read what it needs and returns, change its settings and prompt, run it for a project or add it to the workflow. With one project selected, each step shows where it stands. That comes from what is recorded, so nobody sets it by hand.
+
+**Discover → Marketing** has six pages:
+
+| Page | What you do there |
+| --- | --- |
+| Now | See what waits for you in every project, and when the next round starts. |
+| Pieces | Read each draft with its sources and its viewer reading. Approve it, ask for a change, edit it or drop it. |
+| Map | Follow a piece back to the posts and complaints it rests on. |
+| Library | Search everything that was collected: teardowns, patterns, real words, viewers, platforms, hooks, ideas and accounts. |
+| Plan | Set the schedule, answer proposals, plan campaigns and enter results. |
+| Markets | Research a market before there is a product. Start with nothing, a market or an idea. |
+
+A few rules are in the code, so a changed prompt can't switch them off:
+
+- Your yes counts for one version. An edit clears it, and so does a new draft.
+- A claim without a source holds the yes until you edit the text.
+- An agent that did not write the piece reads it as the viewer. You can give that step a different model in its settings.
+- A post counts as a signal from three times the usual views of its account.
+- An ad needs a budget, the numbers that decide whether it goes on, a yes to both, and a page that opens and counts visits.
+- Wurstcase posts nothing and buys nothing. It puts the text and the link together, and you post them.
+
+### Two rounds a week
+
+A project's marketing can come round on two days, by default Monday and Thursday. Set the project to **Active** under **Plan → Schedule** and turn on scheduled jobs in Settings. The days and hours are the same for all projects. A step that ran inside its own rhythm is skipped, and nothing is written when you picked no idea.
+
+### Results of ads
+
+Type a day into the ad, or paste an export of your ad account under **Plan → Numbers**. It needs the columns `day`, `ad` and `spend`. Rows that can't be read are listed with the reason. Wurstcase then compares the cost of an account with the numbers you fixed before the start, and marks an ad when its click rate has dropped by a third.
 
 ## Choose who does the work
 

@@ -1,4 +1,5 @@
 /** Signing in on the page of the tool itself, so no key has to be made and pasted. */
+import { onThisComputer, perWorkspace } from './scope.ts'
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { say } from './agents/shared.ts'
@@ -67,9 +68,10 @@ const pack = (t: Tokens) => MARK + Buffer.from(JSON.stringify(t)).toString('base
 const unpack = (v: string): Tokens | null => v.startsWith(MARK) ? JSON.parse(Buffer.from(v.slice(MARK.length), 'base64url').toString()) : null
 
 /** What is kept: a personal key as you pasted it, or the tokens of a sign-in. */
-let cached: string | null | undefined = process.env.FACTORY_LINEAR_KEY
-export async function kept(): Promise<string | null> { return cached === undefined ? cached = await secret(SERVICE) : cached }
-export async function storeLinear(value: string) { await keep(SERVICE, value); cached = value }
+const mine = perWorkspace(() => ({ key: onThisComputer() ? process.env.FACTORY_LINEAR_KEY : undefined as string | null | undefined, renewing: null as Promise<string> | null, started: null as { state: string; verifier: string; client: string; at: number } | null }))
+/** Another process may have changed it, except on your own computer, where there is only one. */
+export async function kept(): Promise<string | null> { const m = mine(); return m.key === undefined || !onThisComputer() ? m.key = await secret(SERVICE) : m.key }
+export async function storeLinear(value: string) { await keep(SERVICE, value); mine().key = value }
 
 async function askLinear(path: 'token' | 'revoke', form: Record<string, string>): Promise<{ ok: boolean; status: number; body: any }> {
   const r = await fetch(new URL(`/oauth/${path}`, LINEAR_API), { method: 'POST', body: new URLSearchParams(form), redirect: 'error', signal: AbortSignal.timeout(20_000) }).catch(() => { throw new Error('Linear could not be reached') })
@@ -80,13 +82,12 @@ const tokens = (client: string, b: any): Tokens => {
   return { client, access: b.access_token, refresh: b.refresh_token, until: Date.now() + (Number(b.expires_in) || 3600) * 1000 }
 }
 
-let renewing: Promise<string> | null = null
 async function renew(old: Tokens): Promise<string> {
-  const before = cached, { ok, status, body } = await askLinear('token', { grant_type: 'refresh_token', refresh_token: old.refresh, client_id: old.client })
+  const before = await kept(), { ok, status, body } = await askLinear('token', { grant_type: 'refresh_token', refresh_token: old.refresh, client_id: old.client })
   if (!ok) throw new Error(status === 400 || status === 401 ? 'The Linear sign-in has ended. Sign in again in Settings.' : `Linear could not renew the sign-in (${status})`)
   const next = tokens(old.client, body)
   // You may have disconnected in the meantime.
-  if (cached === before) await storeLinear(pack(next))
+  if (await kept() === before) await storeLinear(pack(next))
   return `Bearer ${next.access}`
 }
 /** The authorization header for Linear, renewed when it is about to run out. Every renewal replaces the last one, so only one runs at a time. */
@@ -94,23 +95,23 @@ export async function linearAuth(): Promise<string | null> {
   const v = await kept(), t = v && unpack(v)
   if (!t) return v || null
   if (t.until - Date.now() > 300_000) return `Bearer ${t.access}`
-  return renewing ??= renew(t).finally(() => { renewing = null })
+  const m = mine()
+  return m.renewing ??= renew(t).finally(() => { m.renewing = null })
 }
 
-let started: { state: string; verifier: string; client: string; at: number } | null = null
 /** Where to send the browser. Without an app of its own the factory needs the client ID of yours. */
 export function startLinear(own = ''): { url: string } {
   const client = own.trim() || LINEAR_CLIENT
   if (!/^[\w-]{8,100}$/.test(client)) throw new Error('That does not look like a client ID')
   const verifier = randomBytes(32).toString('base64url'), state = randomBytes(16).toString('base64url')
-  started = { state, verifier, client, at: Date.now() }
+  mine().started = { state, verifier, client, at: Date.now() }
   return { url: `https://linear.app/oauth/authorize?${new URLSearchParams({ client_id: client, redirect_uri: CALLBACK, response_type: 'code', scope: 'read,write', state, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', prompt: 'consent' })}` }
 }
 /** Linear sends the browser back here. Only an answer to the sign-in that was started last counts, and only once. */
 export async function finishLinear(q: URLSearchParams): Promise<void> {
-  const s = started
+  const s = mine().started
   if (!s || q.get('state') !== s.state || Date.now() - s.at > TEN_MINUTES) throw new Error('This sign-in is no longer valid. Start it again in Settings.')
-  started = null
+  mine().started = null
   const code = q.get('code')
   if (!code) throw new Error(q.get('error') === 'access_denied' ? 'You did not allow the sign-in, so nothing was connected.' : 'Linear did not finish the sign-in. Start it again in Settings.')
   const { ok, body } = await askLinear('token', { grant_type: 'authorization_code', code, redirect_uri: CALLBACK, client_id: s.client, code_verifier: s.verifier })
@@ -120,7 +121,7 @@ export async function finishLinear(q: URLSearchParams): Promise<void> {
 }
 export async function dropLinear() {
   const v = await kept(), t = v && unpack(v)
-  await drop(SERVICE); cached = null
+  await drop(SERVICE); mine().key = null
   // Also ends it at Linear. If that fails it runs out by itself.
   if (t) await askLinear('revoke', { token: t.refresh, token_type_hint: 'refresh_token' }).catch(() => {})
 }

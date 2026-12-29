@@ -10,6 +10,7 @@ import { Icon, type IconName } from './Icon.tsx'
 import { AddSource, Feeds } from './Sources.tsx'
 import { AgentPicker, Folders, Tools } from './Setup.tsx'
 import { People, Talk } from './Talk.tsx'
+import { PicturesCard } from './Pictures.tsx'
 import { Act } from './ui.tsx'
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -42,6 +43,7 @@ export function SettingsPage({ s, at }: { s: State; at?: string }) {
     { id: 'agents', icon: 'ask', title: 'Agents', light: lost ? 'failed' : 'done', now: settings.agent === 'codex' ? 'Codex' : 'Claude Code', more: count(info?.agents.filter(a => a.state !== 'missing').length ?? 0, 'installed', 'installed'), body: info ? <>
       <Crews s={settings} missing={info.agents.filter(a => a.state === 'missing').map(a => a.id)} />
       <SetCard icon="team" title="Installed agents"><AgentPicker plain info={info} reload={reload} /></SetCard>
+      <PicturesCard s={s} />
       <SetCard icon="web" title="Other programs"><Tools info={info} reload={reload} />{info.broken.length > 0 && <p className="error">These add-ons could not be loaded: {info.broken.join('; ')}</p>}</SetCard></> : <p className="muted">Looking…</p> },
     { id: 'approvals', icon: 'verify', title: 'Approvals', light: 'done', now: plans?.[1] ?? '', more: count(settings.voters.length, 'voter'), body: <>
       <SetCard icon="plan" title="Before anything is built" note={`${plans?.[2] ?? ''}${always}`}><Chips label="Plans that wait for your yes" options={PLANS.map(([v, l]) => [v, l])} value={settings.plans} save={plans => change({ plans })} /></SetCard>

@@ -45,7 +45,9 @@ If you're changing how Wurstcase decides what to suggest, start with [the scorin
 | Suggested workflows and presets | `server/workflow.ts`, `server/presets.ts`, `server/fields.ts` |
 | Canvas and editor | `web/src/Flow.tsx`, `web/src/Editor.tsx` |
 | Running a workflow | `server/queue.ts`, `server/flows.ts`, `server/work.ts`, `server/items.ts`, `server/vote.ts` |
+| Realistic pictures of designs | `server/render.ts`, `web/src/Pictures.tsx` |
 | Plans, approvals and pull requests | `server/stage.ts`, `server/plan.ts`, `server/propose.ts`, `server/fix.ts`, `server/github.ts` |
+| Records, and who asks, works and runs code | `server/edition.ts`, `server/store/`, `server/people.ts`, `server/jobs.ts`, `server/workshop.ts`, [docs/editions.md](docs/editions.md) |
 | Agents, conversations and browser visits | `server/agents/`, `server/threads.ts`, `server/browser-mcp.ts` |
 
 ## Things to keep

@@ -2,6 +2,7 @@
 import { activePersonas } from '../../server/evidence.ts'
 import { feedOf, LINEAR, OWN, sourcesIn, START } from '../../server/workflow.ts'
 import { chosen } from '../../server/fields.ts'
+import { isMarketingHold, stepOf } from '../../server/marketing.ts'
 import { ago, STATUS, type Feed, type Link, type Overview, type Persona, type Run, type Step } from './api.ts'
 
 export type Tone = 'idle' | 'asking' | 'paused' | 'skipped' | Run['status']
@@ -45,6 +46,7 @@ export function holdText(s: Step): string {
   if (s.hold === 'for') { const h = chosen<number>('wait-for', s.set, 'hours'); return h % 24 ? `${h} ${h === 1 ? 'hour' : 'hours'}` : h === 24 ? 'A day' : `${h / 24} days` }
   if (s.hold === 'until') { const on = chosen<string>('wait-until', s.set, 'days'); return `Until ${two(chosen<number>('wait-until', s.set, 'hour'))}:00${on === 'week' ? ', weekdays' : on === 'weekend' ? ', weekends' : ''}` }
   if (s.hold === 'changes') { const n = chosen<number>('wait-changes', s.set, 'open'); return n ? `Until ${n} or fewer are open` : 'Until all are reviewed' }
+  if (isMarketingHold(s.hold)) return stepOf(s.hold)!.hint
   return 'Stops for your yes'
 }
 /** Steps that wait for a word from you. */
@@ -62,7 +64,7 @@ export function sourcesOf(p: Overview, feeds: Feed[]): Source[] {
 export function noteOf(p: Overview, s: Step): string {
   const t = toneOf(p, s), now = p.flow?.state[s.id], r = lastRun(p, s), { peek } = p
   if (s.kind === 'vote' && now?.status === 'running') { const v = votesOf(p, s), open = v.filter(x => x.status !== 'making').length; return open ? `${open} ${open === 1 ? 'vote needs' : 'votes need'} you` : 'Drawing designs' }
-  if (s.type === 'wait') return t === 'asking' ? now?.offer ? `${now.offer.length} to approve` : 'Needs your yes' : t === 'paused' ? now?.until ? `Until ${clock(now.until)}` : 'Waits for your reviews' : t === 'skipped' ? now?.why ? 'You said not now' : 'Not needed this time' : t === 'done' && now?.why ? now.why : holdText(s)
+  if (s.type === 'wait') return t === 'asking' ? now?.offer ? `${now.offer.length} to approve` : s.hold === 'ideas' ? 'Ideas to pick from' : s.hold === 'material' ? 'Needs a note from you' : s.hold === 'question' ? 'Has a question for you' : 'Needs your yes' : t === 'paused' ? now?.until ? `Until ${clock(now.until)}` : 'Waits for your reviews' : t === 'skipped' ? now?.why ? 'You said not now' : 'Not needed this time' : t === 'done' && now?.why ? now.why : holdText(s)
   if (t === 'asking') return 'Needs your answer'
   if (t === 'failed') { const v = s.kind === 'persona' ? visitsOf(p, s) : []; return v.length > 1 ? `${v.filter(x => x.visit?.run?.status === 'failed').length} of ${v.length} failed` : 'Failed, see why' }
   if (s.type === 'decide') return t === 'running' ? 'The agent is deciding' : now?.answer ? now.answer : now?.sorted ? now.why! : s.by === 'type' ? 'By type of work' : s.by === 'me' ? 'You decide' : s.by === 'claude' ? 'The agent decides' : 'Not decided yet'

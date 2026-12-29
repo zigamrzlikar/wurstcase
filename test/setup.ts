@@ -8,6 +8,8 @@ process.env.FACTORY_DATA = join(tmp, 'data')
 process.env.FACTORY_KNOWLEDGE = join(tmp, 'knowledge')
 process.env.FACTORY_PROJECTS = join(tmp, 'projects')
 process.env.FACTORY_QUIET = '1'
+/** No test may use the Codex you are signed in to. */
+process.env.FACTORY_CODEX = join(tmp, 'no codex')
 
 /** Stand-in programs run through Node on every platform, including when the path contains spaces. */
 export function fakeCli(tool: 'CLAUDE' | 'GH', source: string) {

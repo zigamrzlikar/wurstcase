@@ -58,13 +58,13 @@ test('the retest replaces only its own part of the pull request', () => {
 const project = (id: string, path: string): Project => ({ id, name: id, repos: [{ name: 'shop-app', path }], paused: false, createdAt: 1, config: { ...defaultConfig(), personas: [{ id: 'ana', name: 'Ana', role: 'r', goal: '', context: '', device: 'desktop', patience: 'low' }] } })
 const item = { source: 'x', kind: 'ux', title: 'Menu is cut off', detail: 'd', evidence: 'e', suggestion: 's', severity: 'low' as const, effort: 'S' as const }
 
-test('the persona who met the problem comes back, on the same account', () => {
-  const p = project('who', tmp); projects.insert(p)
-  const run = runs.insert('who', 'persona', 'manual', { personaId: 'jonas' }), jonas = { ...p.config.personas[0], id: 'jonas', name: 'Jonas' }
-  runs.finish(run.id, 'done', { output: { persona: jonas, account: 'Pro' } })
-  const [a] = findings.add('who', run.id, [item]), [b] = findings.add('who', 999, [{ ...item, title: 'From the code' }])
-  assert.deepEqual([whoFound(p, findings.get(a)!)].map(w => [w!.who.name, w!.tier, w!.same]), [['Jonas', 'pro', true]])
-  assert.deepEqual([whoFound(p, findings.get(b)!)].map(w => [w!.who.name, w!.same]), [['Ana', false]])
+test('the persona who met the problem comes back, on the same account', async () => {
+  const p = project('who', tmp); await projects.insert(p)
+  const run = await runs.insert('who', 'persona', 'manual', { personaId: 'jonas' }), jonas = { ...p.config.personas[0], id: 'jonas', name: 'Jonas' }
+  await runs.finish(run.id, 'done', { output: { persona: jonas, account: 'Pro' } })
+  const [a] = await findings.add('who', run.id, [item]), [b] = await findings.add('who', 999, [{ ...item, title: 'From the code' }])
+  assert.deepEqual([await whoFound(p, (await findings.get(a))!)].map(w => [w!.who.name, w!.tier, w!.same]), [['Jonas', 'pro', true]])
+  assert.deepEqual([await whoFound(p, (await findings.get(b))!)].map(w => [w!.who.name, w!.same]), [['Ana', false]])
 })
 
 test('a fix is made in its own clone, pushed to its own branch, and picks up what you pushed', async () => {
@@ -107,8 +107,8 @@ test('a fix is made in its own clone, pushed to its own branch, and picks up wha
   } finally { delete process.env.GIT_ALLOW_PROTOCOL; delete process.env.GIT_CONFIG_GLOBAL }
 })
 
-test('the fix is stored next to the proof, not over it', () => {
-  projects.insert(project('store', tmp)); const [id] = findings.add('store', 1, [item])
-  findings.setFix(id, { result: 'opened', prs: [], branch: 'b' } as unknown as Fix)
-  assert.equal(findings.get(id)!.fix!.branch, 'b'); assert.equal(findings.get(id)!.proof, null)
+test('the fix is stored next to the proof, not over it', async () => {
+  await projects.insert(project('store', tmp)); const [id] = await findings.add('store', 1, [item])
+  await findings.setFix(id, { result: 'opened', prs: [], branch: 'b' } as unknown as Fix)
+  assert.equal((await findings.get(id))!.fix!.branch, 'b'); assert.equal((await findings.get(id))!.proof, null)
 })

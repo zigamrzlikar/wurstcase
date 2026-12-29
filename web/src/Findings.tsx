@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { level, LEVEL, VERDICTS } from '../../server/evidence.ts'
+import { ASIDE, inPlan, isDone, milestoneOf, MILESTONES, milestoneWhy, thisWeek, timeline, usualMilestone, type MilestoneId } from '../../server/milestones.ts'
+import { teamOf, TEAMS, teamWhy, usualTeam, type TeamId } from '../../server/teams.ts'
 import { ago, api, go, type Finding, type Overview } from './api.ts'
 import { Face, Logo } from './brand.tsx'
 import { DiscoverTabs } from './Backlog.tsx'
@@ -9,13 +11,18 @@ import { useNarrow } from './Flow.tsx'
 import { glyph, Icon, type IconName } from './Icon.tsx'
 import { ProjectPicker } from './ProjectPicker.tsx'
 import { AddRequest, Along } from './Sources.tsx'
+import { Timeline } from './Timeline.tsx'
 import { Voting } from './Vote.tsx'
-import { Act, EFFORT, Empty, Evidence, Facts, first, inOrder, kindLabel, Lead, LevelTag, Note, Out, Toggle, shotOf, showOf, SHOWS, topIds, WEIGHT, type Show } from './ui.tsx'
+import { Act, EFFORT, Empty, Evidence, Facts, first, inOrder, kindLabel, tagOf, Lead, LevelTag, Note, Out, Toggle, shotOf, showOf, SHOWS, WEIGHT, type Show } from './ui.tsx'
 
 type Status = Finding['status']
-const TABS: [Status, string][] = [['new', 'To review'], ['accepted', 'Kept'], ['dismissed', 'Dismissed']]
-const GROUPS = { severity: 'Importance', project: 'Project', source: 'Who found it', kind: 'Type' }
+/** Open: everything that still has to be decided on or built. */
+type Tab = 'open' | Status
+const TABS: [Tab, string][] = [['open', 'Open'], ['new', 'To review'], ['accepted', 'Kept'], ['dismissed', 'Dismissed']]
+const GROUPS = { milestone: 'Milestone', team: 'Team', severity: 'Importance', project: 'Project', source: 'Who found it', kind: 'Type' }
 type Group = keyof typeof GROUPS
+const STONES = [...MILESTONES, ASIDE], STONE_WHAT = new Map<string, string>(STONES.map(m => [m.name, m.what]))
+const put = (ids: number[], to: { team?: TeamId | null; milestone?: MilestoneId | null }) => api('POST', '/findings/place', { ids, ...to })
 
 /** Who or what reported a finding, and the place in the workflow where they did. */
 function origin(f: Finding, p?: Overview) {
@@ -46,12 +53,20 @@ function Trail({ f, p }: { f: Finding; p?: Overview }) {
 
 const set = (f: Finding, status: Status) => api('POST', `/findings/${f.id}`, { status })
 
-function Open({ f, p, act, error }: { f: Finding; p?: Overview; act: (to: Status | 'linear') => Promise<void>; error: string }) {
+/** The team and the milestone, filled in by themselves until you choose others. */
+const Put = ({ f }: { f: Finding }) => <div className="put">
+  <label><span>Team</span><select value={f.team ?? ''} onChange={e => void put([f.id], { team: (e.target.value || null) as TeamId | null })}><option value="">{f.team ? `Back to ${usualTeam(f).name}` : usualTeam(f).name}</option>{TEAMS.filter(t => f.team || t !== usualTeam(f)).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select><small>{teamWhy(f)}</small></label>
+  <label><span>Milestone</span><select value={f.milestone ?? ''} onChange={e => void put([f.id], { milestone: (e.target.value || null) as MilestoneId | null })}><option value="">{f.milestone ? `Back to ${stoneName(usualMilestone(f).id)}` : milestoneOf(f).name}</option>{STONES.filter(m => f.milestone || m.id !== usualMilestone(f).id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select><small>{milestoneWhy(f)}</small></label>
+</div>
+const stoneName = (id: MilestoneId) => STONES.find(m => m.id === id)!.name
+
+export function Opened({ f, p, act, error }: { f: Finding; p?: Overview; act: (to: Status | 'linear') => Promise<void>; error: string }) {
   const shot = shotOf(f)
   return <article key={f.id}>
     <Trail f={f} p={p} />
     <h1>{f.title}</h1>
-    <p className="tags"><span className={`tag ${f.severity}`}><i className={`sev-dot ${f.severity}`} />{WEIGHT[f.severity]}</span><span className="tag">{f.core ? 'Core feature' : kindLabel(f.kind)}</span><span className="tag">{EFFORT[f.effort]}</span>{f.seen > 1 && <span className="tag">Seen {f.seen} times</span>}{f.proof && <LevelTag f={f} />}</p>
+    <p className="tags"><span className={`tag ${f.severity}`}><i className={`sev-dot ${f.severity}`} />{WEIGHT[f.severity]}</span><span className="tag">{tagOf(f)}</span><span className="tag">{EFFORT[f.effort]}</span>{f.seen > 1 && <span className="tag">Seen {f.seen} times</span>}{f.proof && <LevelTag f={f} />}</p>
+    <Put f={f} />
     {f.detail !== f.title && <Lead>{f.detail}</Lead>}
     {shot && <a className="big-shot" href={shot} target="_blank" rel="noreferrer"><img src={shot} alt="What the persona saw" /></a>}
     {f.suggestion && <div className="change"><h3>{f.kind === 'launch' ? 'Finished when' : 'What to change'}</h3><p>{f.suggestion.replace(/^Done when: /, '')}</p></div>}
@@ -75,16 +90,20 @@ function Open({ f, p, act, error }: { f: Finding; p?: Overview; act: (to: Status
 
 export function Findings({ findings, projects, project, id }: { findings: Finding[]; projects: Overview[]; project?: string; id?: number }) {
   const narrow = useNarrow(), asked = project?.split(',') ?? [], chosen = projects.filter(p => asked.includes(p.id)), here = chosen.length === 1 ? chosen[0] : undefined, at = chosen.map(p => p.id).join(',') || 'all'
-  const [status, setStatus] = useState<Status>('new'), [show, setShow] = useState<Show>('proven'), [q, setQ] = useState(''), [by, setBy] = useState<Group>('severity'), [picked, setPicked] = useState<Set<number>>(new Set()), [more, setMore] = useState<Set<string>>(new Set()), [error, setError] = useState('')
+  const [status, setStatus] = useState<Tab>('open'), [team, setTeam] = useState<TeamId | null>(null), [stone, setStone] = useState<MilestoneId | null>(null), [show, setShow] = useState<Show>('proven'), [q, setQ] = useState(''), [by, setBy] = useState<Group>('milestone'), [picked, setPicked] = useState<Set<number>>(new Set()), [more, setMore] = useState<Set<string>>(new Set()), [error, setError] = useState('')
   const list = useRef<HTMLUListElement>(null)
   const of = (f: Finding) => projects.find(p => p.id === f.projectId), checks = (f: Finding) => !!of(f)?.config.evidence
   const mine = findings.filter(f => !chosen.length || chosen.some(p => p.id === f.projectId)), any = mine.some(checks), aside = mine.some(x => x.later), f = id ? findings.find(x => x.id === id) ?? findings.find(x => x.also.some(a => a.id === id)) : undefined
-  const fits = (x: Finding, s: Status) => x.status === s && (s !== 'new' || showOf(x, checks(x)) === show)
+  const fits = (x: Finding, s: Tab) => s === 'open' ? x.status !== 'dismissed' && !isDone(x) && level(x) !== 'dropped' : x.status === s && (s !== 'new' || showOf(x, checks(x)) === show)
   // A finding opened by its address shows up in the list it belongs to.
   useEffect(() => { if (f && !fits(f, status) && !shown.length) { setStatus(f.status); if (f.status === 'new') setShow(showOf(f, checks(f))) } }, [id])
-  useEffect(() => { setPicked(new Set()) }, [at, status, show])
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean), top = topIds(findings, projects)
-  const shown = mine.filter(x => fits(x, status) && words.every(w => `${x.title} ${x.detail} ${x.source} ${kindLabel(x.kind)}`.toLowerCase().includes(w))).sort((a, b) => Number(top.has(b.id)) - Number(top.has(a.id)) || inOrder(a, b))
+  useEffect(() => { setPicked(new Set()) }, [at, status, show, team, stone])
+  useEffect(() => setStone(null), [at])
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  // The order of the plan, so the list, the week and the timeline agree.
+  const order = useMemo(() => new Map(inPlan(findings).map((f, i) => [f.id, i])), [findings]), planned = (a: Finding, b: Finding) => order.get(a.id)! - order.get(b.id)!
+  const near = mine.filter(x => fits(x, status) && (!stone || milestoneOf(x).id === stone) && words.every(w => `${x.title} ${x.detail} ${x.source} ${kindLabel(x.kind)}`.toLowerCase().includes(w))), shown = near.filter(x => !team || teamOf(x).id === team).sort(by === 'milestone' || by === 'team' ? planned : inOrder)
+  const rows = useMemo(() => (chosen.length ? chosen : projects).map(p => { const own = findings.filter(f => f.projectId === p.id); return { p, mine: own, reach: timeline(own, p.config, Date.now()) } }), [findings, projects, at])
   const where = shown.findIndex(x => x.id === id), href = (x: Finding) => `/findings/${at}/${x.id}`
 
   const act = async (to: Status | 'linear') => {
@@ -94,6 +113,7 @@ export function Findings({ findings, projects, project, id }: { findings: Findin
     try { await (to === 'linear' ? api('POST', `/findings/${f.id}/linear`) : set(f, to)); go(next && next.id !== f.id ? href(next) : `/findings/${at}`) } catch (e) { setError((e as Error).message) }
   }
   const bulk = async (to: Status) => { setError(''); try { await Promise.all(findings.filter(x => picked.has(x.id)).map(x => set(x, to))); setPicked(new Set()) } catch (e) { setError((e as Error).message) } }
+  const place = async (to: Parameters<typeof put>[1]) => { setError(''); try { await put([...picked], to); setPicked(new Set()) } catch (e) { setError((e as Error).message) } }
   useEffect(() => { setError(''); list.current?.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' }) }, [id])
   useEffect(() => {
     if (narrow || !f) return
@@ -117,18 +137,17 @@ export function Findings({ findings, projects, project, id }: { findings: Findin
       <div className="triage-filters"><p className="back-line"><a className="button small" href={`#/findings/${at}`}><Icon name="left" size={14} />{here ? here.name : chosen.length ? `${chosen.length} projects` : 'All findings'}</a><span className="muted">{where >= 0 ? `${where + 1} of ${shown.length}` : `${shown.length}`}</span></p>{tabs}<div className="triage-selects">{search}{evidence}</div></div>
       <ul ref={list}>{shown.map(x => { const p = of(x); return <li key={x.id}><a aria-current={x.id === id} href={`#${href(x)}`}><i className={`sev-dot ${x.severity}`} /><span><b>{x.title}</b><small><span className="row-id">#{x.id}</span> {[!here && p?.name, kindLabel(x.kind), origin(x, p).name].filter(Boolean).join(', ')}</small></span></a></li> })}</ul>
     </section>}
-    <section className="triage-open" aria-label="Open finding">{narrow && <p className="back-line"><a className="button small" href={`#/findings/${at}`}><Icon name="left" size={14} />All findings</a></p>}{f ? <Open key={f.id} f={f} p={of(f)} act={act} error={error} /> : <Empty>This finding no longer exists.</Empty>}</section>
+    <section className="triage-open" aria-label="Open finding">{narrow && <p className="back-line"><a className="button small" href={`#/findings/${at}`}><Icon name="left" size={14} />All findings</a></p>}{f ? <Opened key={f.id} f={f} p={of(f)} act={act} error={error} /> : <Empty>This finding no longer exists.</Empty>}</section>
   </main>
 
-  const lead = status === 'new' && show === 'proven' && !words.length ? shown.filter(x => top.has(x.id) || ((x.core || !checks(x)) && x.severity === 'high')).slice(0, 60) : []
-  // One project should not fill all the places.
-  const start = here ? lead.slice(0, 4) : projects.map(p => lead.filter(x => x.projectId === p.id)).flatMap(l => l.slice(0, 4).map((x, i) => ({ x, i }))).sort((a, b) => a.i - b.i).slice(0, 4).map(y => y.x)
-  const rest = shown.filter(x => !start.includes(x)), name = (x: Finding) => by === 'severity' ? WEIGHT[x.severity] : by === 'project' ? of(x)?.name ?? x.projectId : by === 'kind' ? kindLabel(x.kind) : origin(x, of(x)).name
-  const groups = new Map<string, Finding[]>(); for (const x of rest) groups.set(name(x), [...groups.get(name(x)) ?? [], x])
-  const ordered = [...groups].sort((a, b) => by === 'severity' ? 0 : b[1].length - a[1].length)
-  if (by === 'severity') { const o = Object.values(WEIGHT); ordered.sort((a, b) => o.indexOf(a[0]) - o.indexOf(b[0])) }
+  // What fits into this week, one project after the other so that none fills all the places.
+  const weeks = status === 'open' && !stone && !words.length ? rows.map(({ p, mine }) => thisWeek(mine, p.paused ? 0 : p.config.pace)) : [], week = weeks.flatMap(l => l.map((x, i) => ({ x, i }))).sort((a, b) => a.i - b.i).map(y => y.x).filter(x => !team || teamOf(x).id === team), start = week.slice(0, more.has('week') ? undefined : 4)
+  const name = (x: Finding) => by === 'milestone' ? milestoneOf(x).name : by === 'team' ? teamOf(x).name : by === 'severity' ? WEIGHT[x.severity] : by === 'project' ? of(x)?.name ?? x.projectId : by === 'kind' ? kindLabel(x.kind) : origin(x, of(x)).name
+  const groups = new Map<string, Finding[]>(); for (const x of shown) groups.set(name(x), [...groups.get(name(x)) ?? [], x])
+  const ordered = [...groups].sort((a, b) => b[1].length - a[1].length)
+  if (by === 'severity' || by === 'milestone') { const o: string[] = by === 'severity' ? Object.values(WEIGHT) : STONES.map(m => m.name); ordered.sort((a, b) => o.indexOf(a[0]) - o.indexOf(b[0])) }
   const toggle = (ids: number[], on: boolean) => setPicked(s => { const n = new Set(s); for (const i of ids) on ? n.add(i) : n.delete(i); return n })
-  const waiting = (p: Overview) => findings.filter(x => x.projectId === p.id && x.status === 'new' && showOf(x, checks(x)) === 'proven').length
+  const waiting = (p: Overview) => findings.filter(x => x.projectId === p.id && fits(x, status)).length
 
   return <main className="page board">
     <header className="board-head"><span className="head-side"><h1>Discover</h1><DiscoverTabs at="findings" /></span><AddRequest projects={projects} here={here?.id} /></header>
@@ -136,25 +155,27 @@ export function Findings({ findings, projects, project, id }: { findings: Findin
       <div className="filter-row">{tabs}{search}</div>
       <div className="filter-row picks"><ProjectPicker projects={projects} value={chosen.map(p => p.id)} onChange={ids => go(`/findings${ids.length ? `/${ids.join(',')}` : ''}`)} count={waiting} />
         {evidence && <label className="with-name"><span>Show</span>{evidence}</label>}
-        <label className="with-name"><span>Group by</span><select value={by === 'project' && here ? 'severity' : by} onChange={e => setBy(e.target.value as Group)}>{Object.entries(GROUPS).filter(([k]) => !here || k !== 'project').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-        {(chosen.length > 0 || q || by !== 'severity' || show !== 'proven') && <button className="small quiet reset" onClick={() => { setQ(''); setBy('severity'); setShow('proven'); go('/findings') }}><Icon name="close" size={13} />Clear filters</button>}</div>
+        <label className="with-name"><span>Group by</span><select value={by === 'project' && here ? 'milestone' : by} onChange={e => setBy(e.target.value as Group)}>{Object.entries(GROUPS).filter(([k]) => !here || k !== 'project').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        {(chosen.length > 0 || q || team || stone || by !== 'milestone' || show !== 'proven') && <button className="small quiet reset" onClick={() => { setQ(''); setTeam(null); setStone(null); setBy('milestone'); setShow('proven'); go('/findings') }}><Icon name="close" size={13} />Clear filters</button>}</div>
+      <div className="filter-row teams-row"><div className="tabs" role="group" aria-label="Team"><button aria-pressed={!team} onClick={() => setTeam(null)}>All teams <span>{near.length}</span></button>{TEAMS.map(t => <button key={t.id} aria-pressed={team === t.id} title={t.does} onClick={() => setTeam(team === t.id ? null : t.id)}>{t.name} <span>{near.filter(x => teamOf(x).id === t.id).length}</span></button>)}</div></div>
     </section>
     {error && <p className="error" role="alert">{error}</p>}
-    {start.length > 0 && <section className="start"><h2>Start with these</h2><div className="cards">{start.map(x => { const p = of(x), shot = shotOf(x), o = origin(x, p); return <a key={x.id} className="card" href={`#${href(x)}`}>
-      <span className="card-top"><i className={`sev-dot ${x.severity}`} title={WEIGHT[x.severity]} /><span className="row-id">#{x.id}</span>{p && !here && <><Logo p={p} size={16} /><span className="card-name">{p.name}</span></>}<span className="tag">{x.core ? 'Core feature' : kindLabel(x.kind)}</span></span>
+    {status === 'open' && !words.length && <Timeline rows={rows} at={stone} pick={setStone} open={id => go(`/findings/${id}`)} />}
+    {start.length > 0 && <section className="start"><header className="week-head"><h2>This week</h2><small>{week.length} {week.length === 1 ? 'fits' : 'fit'} at the pace {here ? 'you set' : 'of each project'}</small></header><div className="cards">{start.map(x => { const p = of(x), shot = shotOf(x), o = origin(x, p); return <a key={x.id} className="card" href={`#${href(x)}`}>
+      <span className="card-top"><i className={`sev-dot ${x.severity}`} title={WEIGHT[x.severity]} /><span className="row-id">#{x.id}</span>{p && !here && <><Logo p={p} size={16} /><span className="card-name">{p.name}</span></>}<span className="tag">{teamOf(x).name}</span></span>
       <span className="card-main"><span><b>{x.title}</b><small>{first(x.detail)}</small></span>{shot && <img loading="lazy" src={shot} alt="" />}</span>
-      <span className="card-from">{o.who ? <Face persona={o.who} /> : <span className="glyph"><Icon name={o.icon} size={13} /></span>}<span>{o.name}{x.pain ? `, and ${x.pain.people} people elsewhere` : ''}</span><em>{EFFORT[x.effort]}</em></span></a> })}</div></section>}
+      <span className="card-from">{o.who ? <Face persona={o.who} /> : <span className="glyph"><Icon name={o.icon} size={13} /></span>}<span>{o.name}{x.pain ? `, and ${x.pain.people} people elsewhere` : ''}</span><em>{EFFORT[x.effort]}</em></span></a> })}</div>{week.length > 4 && <Toggle open={more.has('week')} set={on => setMore(s => { const n = new Set(s); on ? n.add('week') : n.delete('week'); return n })}>{more.has('week') ? 'Show fewer' : `Show all ${week.length}`}</Toggle>}</section>}
     {ordered.map(([k, xs]) => { const all = more.has(k), ids = xs.map(x => x.id), chosen = ids.filter(i => picked.has(i)).length; return <details key={`${by}${k}`} className="group" open>
-      <summary><Icon name="right" size={14} /><h2>{k}</h2><span className="muted">{xs.length}</span></summary>
-      <div className={`board-table ${here ? 'one' : ''}`}><div className="board-top"><label><input type="checkbox" aria-label={`Select all in ${k}`} checked={chosen === ids.length} ref={e => { if (e) e.indeterminate = chosen > 0 && chosen < ids.length }} onChange={e => toggle(ids, e.target.checked)} />Select all</label><span className="row-meta">{!here && <span />}<span>Found by</span><span>Type</span><span>Size</span><span>Status</span></span></div>
+      <summary><Icon name="right" size={14} /><h2>{k}</h2><span className="muted">{xs.length}</span>{by === 'milestone' && <span className="group-what">{STONE_WHAT.get(k)}</span>}</summary>
+      <div className={`board-table ${here ? 'one' : ''}`}><div className="board-top"><label><input type="checkbox" aria-label={`Select all in ${k}`} checked={chosen === ids.length} ref={e => { if (e) e.indeterminate = chosen > 0 && chosen < ids.length }} onChange={e => toggle(ids, e.target.checked)} />Select all</label><span className="row-meta">{!here && <span />}<span>Team</span><span>Type</span><span>Size</span><span>Status</span></span></div>
       <ul className="board-rows">{xs.slice(0, all ? undefined : 10).map(x => { const p = of(x), o = origin(x, p); return <li key={x.id} className={picked.has(x.id) ? 'picked' : ''}>
         <input type="checkbox" aria-label={`Select ${x.title}`} checked={picked.has(x.id)} onChange={e => toggle([x.id], e.target.checked)} />
         <a href={`#${href(x)}`}><i className={`sev-dot ${x.severity}`} title={WEIGHT[x.severity]} /><span className="row-id">#{x.id}</span><span className="row-text"><b>{x.title}</b><small>{first(x.detail)}</small></span>
-          <span className="row-meta">{!here && <span title={p?.name}>{p && <Logo p={p} size={20} />}</span>}<span className="row-who">{o.who ? <Face persona={o.who} /> : <span className="glyph"><Icon name={o.icon} size={13} /></span>}<span title={o.name}>{o.name}</span></span><span><span className="tag">{x.core ? 'Core feature' : kindLabel(x.kind)}</span></span><span className="row-size">{EFFORT[x.effort].replace(' job', '')}</span><span className="row-state">{stateOf(x)}</span></span></a>
+          <span className="row-meta">{!here && <span title={p?.name}>{p && <Logo p={p} size={20} />}</span>}<span className="row-who" title={`${teamWhy(x)}. Found by ${o.name}.`}><span>{teamOf(x).name}</span></span><span><span className="tag">{tagOf(x)}</span></span><span className="row-size">{EFFORT[x.effort].replace(' job', '')}</span><span className="row-state">{stateOf(x)}</span></span></a>
         <span className="row-acts">{x.status === 'new' && <Act className="small" run={() => set(x, 'accepted')}>Keep</Act>}{x.status === 'dismissed' ? <Act className="small" run={() => set(x, 'new')}>Bring back</Act> : !x.linearIdentifier && <Act className="small" run={() => set(x, 'dismissed')}>Dismiss</Act>}</span></li> })}</ul></div>
       {xs.length > 10 && <Toggle open={all} set={on => setMore(s => { const n = new Set(s); on ? n.add(k) : n.delete(k); return n })}>{all ? 'Show fewer' : `Show all ${xs.length}`}</Toggle>}
     </details> })}
-    {!shown.length && <Empty>{words.length ? `Nothing matches “${q}”.` : !findings.length ? 'Findings show up here once a project is enrolled.' : status === 'new' ? 'Everything here has been reviewed.' : status === 'accepted' ? 'Findings you keep are listed here.' : 'Nothing was dismissed.'}</Empty>}
-    {picked.size > 0 && <div className="bulk float" role="toolbar" aria-label="Selected findings"><b>{picked.size} selected</b>{status !== 'accepted' && <Act className="small primary" run={() => bulk('accepted')}>Keep</Act>}{status === 'dismissed' ? <Act className="small" run={() => bulk('new')}>Bring back</Act> : <Act className="small" run={() => bulk('dismissed')}>Dismiss</Act>}<button className="small quiet" onClick={() => setPicked(new Set())}>Clear</button></div>}
+    {!shown.length && <Empty>{words.length ? `Nothing matches “${q}”.` : !findings.length ? 'Findings show up here once a project is enrolled.' : status === 'open' ? 'Nothing is open here.' : status === 'new' ? 'Everything here has been reviewed.' : status === 'accepted' ? 'Findings you keep are listed here.' : 'Nothing was dismissed.'}</Empty>}
+    {picked.size > 0 && <div className="bulk float" role="toolbar" aria-label="Selected findings"><b>{picked.size} selected</b>{status !== 'accepted' && <Act className="small primary" run={() => bulk('accepted')}>Keep</Act>}{status === 'dismissed' ? <Act className="small" run={() => bulk('new')}>Bring back</Act> : <Act className="small" run={() => bulk('dismissed')}>Dismiss</Act>}<select aria-label="Give to a team" value="" onChange={e => void place({ team: e.target.value === 'auto' ? null : e.target.value as TeamId })}><option value="" disabled>Team</option>{TEAMS.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}<option value="auto">Automatic</option></select><select aria-label="Move to a milestone" value="" onChange={e => void place({ milestone: e.target.value === 'auto' ? null : e.target.value as MilestoneId })}><option value="" disabled>Milestone</option>{STONES.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}<option value="auto">Automatic</option></select><button className="small quiet" onClick={() => setPicked(new Set())}>Clear</button></div>}
   </main>
 }

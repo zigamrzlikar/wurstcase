@@ -6,6 +6,7 @@ import { runs } from './db.ts'
 import { sitesIn } from './fields.ts'
 import { browserFor, emptyDir, FINDING, ground, known, list, loginText, need, obj, oneOf, openProduct, setting, str, VOICE, type Ctx, type StageResult } from './stages.ts'
 import type { Brief } from './types.ts'
+import { mapEach } from './each.ts'
 
 const DAY = 86_400_000
 export const AREAS = ['Hierarchy', 'Type', 'Colour', 'Layout and spacing', 'Pictures and icons', 'Consistency', 'Character'] as const
@@ -35,7 +36,7 @@ async function brief(c: Ctx, a: any): Promise<{ brief: Brief; cost: number }> {
   const places = setting<string[]>(c, 'sources'), sites = sitesIn(setting<string>(c, 'sites')), keep = setting<number>(c, 'keepDays'), on = (p: string) => places.includes(p)
   // Research from other places than the ones chosen now does not count.
   const from = places.length === 4 && !sites.length ? undefined : [...places, ...sites].join(' ')
-  const old = (['ux', 'visual'] as const).map(k => runs.latest(c.project.id, k, { status: 'done' })?.output?.brief as Brief | undefined).filter(b => b && b.category === a.category && b.from === from && Date.now() - b.at < keep * DAY).sort((x, y) => y!.at - x!.at)[0]
+  const old = (await mapEach((['ux', 'visual'] as const), async k => (await runs.latest(c.project.id, k, { status: 'done' }))?.output?.brief as Brief | undefined)).filter(b => b && b.category === a.category && b.from === from && Date.now() - b.at < keep * DAY).sort((x, y) => y!.at - x!.at)[0]
   if (old) { c.log('step', 'Using the design research from the last review'); return { brief: old, cost: 0 } }
   c.log('step', 'Finding out what this kind of product needs')
   const { output, cost } = await runAgent<any>({
@@ -105,7 +106,7 @@ ${SIGNS}
 } as const
 
 const review = (kind: 'visual' | 'ux') => async (c: Ctx): Promise<StageResult> => {
-  const a = need(c.project, 'analyse', 'The analysis'), r = REVIEW[kind]
+  const a = await need(c.project, 'analyse', 'The analysis'), r = REVIEW[kind]
   if (a.surface !== 'web' && !c.project.config.url) return { output: { verdict: null, headline: 'There is no web page to look at' }, cost: 0 }
   // The research comes first, so the product does not have to run while it is done.
   const { brief: b, cost: spent } = await brief(c, a)
@@ -129,7 +130,7 @@ ${r.task}
 ${devices === 'both' ? 'Use the size tool to change between desktop and phone.' : `The founder wants only ${devices === 'phone' ? 'phone' : 'desktop'} size reviewed, so leave out what the steps say about the other one.`} Stop after about 40 actions.
 ${ground(c, open)}
 
-${known(c.project)}`,
+${await known(c.project)}`,
     })
     const { findings: found, ...rest } = JSON.parse(hide(JSON.stringify(output)))
     if (kind === 'visual') rest.verdict = agreed(rest)

@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Claim, Direction, Finding, Project, Proof, Source, Trial, View } from '../server/types.ts'
+import { everyEach, mapEach } from '../server/each.ts'
 
 /** Stands in for Claude and answers each part of a review by how its prompt begins. */
 const broken = join(tmp, 'broken')
@@ -27,24 +28,24 @@ const { eligible } = await import('../server/work.ts')
 
 let n = 0
 const who = (id: string) => ({ id, name: id, role: 'Buyer', context: '', goal: 'Buy bread', device: 'mobile', patience: 'low', tier: null, off: false }) as any
-const make = (): Project => { const p: Project = { id: `d${++n}`, name: 'P', repos: [{ name: 'shop-web', path: join(tmp, 'projects/shop-web') }], paused: false, createdAt: 1, config: { ...defaultConfig(), personas: [who('a'), who('b')], workflow: { steps: [], links: [] } } }; projects.insert(p); return projects.get(p.id)! }
+const make = async (): Promise<Project> => { const p: Project = { id: `d${++n}`, name: 'P', repos: [{ name: 'shop-web', path: join(tmp, 'projects/shop-web') }], paused: false, createdAt: 1, config: { ...defaultConfig(), personas: [who('a'), who('b')], workflow: { steps: [], links: [] } } }; await projects.insert(p); return (await projects.get(p.id))! }
 const proof = (more: Partial<Proof> = {}): Proof => ({ verdict: 'confirmed', steps: 'x', saw: 'y', code: '', duplicateOf: null, runId: 1, at: 1, harm: 'blocked', reach: 'most', ...more }) as Proof
-const add = (p: Project, title: string, pr?: Partial<Proof>, more: object = {}) => { const [id] = findings.add(p.id, 0, [{ source: 's', kind: 'bug', title, detail: 'd', evidence: 'e', suggestion: 's', severity: 'medium', effort: 'S', ...more } as never]); if (pr) findings.setProof(id, proof(pr)); return id }
-const get = (id: number) => findings.get(id)!
-const analysed = (p: Project, kind = 'analyse', out: object = { oneLiner: 'Bread', audience: ['All'], features: [], strengths: [], idea: {}, stage: 'beta', stageWhy: '' }) => { const r = runs.insert(p.id, kind as never, 'manual', {}); runs.finish(r.id, 'done', { output: out, cost: 0 } as never); return r }
-const until = async <T,>(what: () => T | false | null | undefined): Promise<T> => { for (let i = 0; i < 600; i++) { const v = what(); if (v) return v; await new Promise(r => setTimeout(r, 25)) } throw new Error('It never happened') }
+const add = async (p: Project, title: string, pr?: Partial<Proof>, more: object = {}) => { const [id] = await findings.add(p.id, 0, [{ source: 's', kind: 'bug', title, detail: 'd', evidence: 'e', suggestion: 's', severity: 'medium', effort: 'S', ...more } as never]); if (pr) await findings.setProof(id, proof(pr)); return id }
+const get = async (id: number) => (await findings.get(id))!
+const analysed = async (p: Project, kind = 'analyse', out: object = { oneLiner: 'Bread', audience: ['All'], features: [], strengths: [], idea: {}, stage: 'beta', stageWhy: '' }) => { const r = await runs.insert(p.id, kind as never, 'manual', {}); await runs.finish(r.id, 'done', { output: out, cost: 0 } as never); return r }
+const until = async <T,>(what: () => T): Promise<Exclude<Awaited<T>, false | null | undefined>> => { for (let i = 0; i < 600; i++) { const v = await what(); if (v) return v as never; await new Promise(r => setTimeout(r, 25)) } throw new Error('It never happened') }
 const src = (ref: string, kind: Source['kind']): Source => ({ ref, kind, label: ref, href: '#/' })
 const claim = (holds: Claim['holds'], y: string[], no: string[]): Claim => ({ about: 'who', claim: 'c', basis: '', holds, for: y.map(ref => ({ ref, says: '' })), against: no.map(ref => ({ ref, says: '' })) })
 const view = (call: View['call'], claims: Claim[], sure: View['sure'] = 'high') => ({ claims, call, sure, headline: '', why: '', cause: '', wouldChange: [], missing: [] })
 
-test('only what is proven, kept or asked for has a place in the order', () => {
-  const p = make(), sure = add(p, 'Proven one', {}), raw = add(p, 'Nobody checked this'), taste = add(p, 'Matter of taste', { verdict: 'opinion' }), kept = add(p, 'You kept this')
-  findings.setStatus(kept, 'accepted')
-  assert.deepEqual([sure, raw, taste, kept].map(i => standing(get(i))), ['ranked', 'check', 'unproven', 'ranked'])
+test('only what is proven, kept or asked for has a place in the order', async () => {
+  const p = await make(), sure = await add(p, 'Proven one', {}), raw = await add(p, 'Nobody checked this'), taste = await add(p, 'Matter of taste', { verdict: 'opinion' }), kept = await add(p, 'You kept this')
+  await findings.setStatus(kept, 'accepted')
+  assert.deepEqual(await mapEach([sure, raw, taste, kept], async i => standing(await get(i))), ['ranked', 'check', 'unproven', 'ranked'])
 })
-test('a step takes what is proven before what is not, also when that weighs more', () => {
-  const p = make(), loud = add(p, 'Everything is lost', undefined, { severity: 'high' }), small = add(p, 'Small but proven', { harm: 'cosmetic', reach: 'few' })
-  assert.deepEqual(eligible(p.id, 'pick', { from: 'open' }).map((f: Finding) => f.id), [small, loud])
+test('a step takes what is proven before what is not, also when that weighs more', async () => {
+  const p = await make(), loud = await add(p, 'Everything is lost', undefined, { severity: 'high' }), small = await add(p, 'Small but proven', { harm: 'cosmetic', reach: 'few' })
+  assert.deepEqual((await eligible(p.id, 'pick', { from: 'open' })).map((f: Finding) => f.id), [small, loud])
 })
 
 test('a review can only point at what is known, and a verdict needs several kinds of evidence', () => {
@@ -79,8 +80,8 @@ test('today’s product can win, wins a tie, and what nobody could try does not 
   assert.deepEqual(standings(d).map(x => x.way), [0, 1])
   assert.equal(standings({ ...d, trials: [d.trials[0], { ...d.trials[1], prefers: 1 }] })[0].way, 1)
 })
-test('a review is suggested when proven findings share a problem, and not again for a month', () => {
-  const p = make(), list = [1, 2, 3, 4].map(i => ({ ...get(add(p, `Unclear limit ${i}`, {})), pain: { id: 'limits', title: 'Limits are unclear.', people: 5 } }) as unknown as Finding), now = 100 * 86_400_000
+test('a review is suggested when proven findings share a problem, and not again for a month', async () => {
+  const p = await make(), list = await mapEach([1, 2, 3, 4], async i => ({ ...await get(await add(p, `Unclear limit ${i}`, {})), pain: { id: 'limits', title: 'Limits are unclear.', people: 5 } }) as unknown as Finding), now = 100 * 86_400_000
   assert.match(hintFor(list, [], 0, now)!, /4 proven findings.*Limits are unclear\.$/)
   assert.equal(hintFor([{ ...list[0], fix: { prs: [{ state: 'merged' }] } } as never, ...list.slice(1)], [], 0, now), null, 'a merged fix no longer counts')
   assert.equal(hintFor(list.slice(1), [], 0, now), null); assert.equal(hintFor(list, [], now - 86_400_000, now), null)
@@ -93,67 +94,67 @@ test('a drawn page keeps its own links and loses everything that runs or loads',
 })
 
 test('from the verdict to the steps: nothing changes before you choose', async () => {
-  const p = make(), F = [add(p, 'Cannot pay', {}), add(p, 'Slow list', {}), add(p, 'Old footer', { harm: 'cosmetic' }), add(p, 'Money is lost', { harm: 'money' })], loose = add(p, 'Only a hunch')
-  assert.throws(() => startReview(p), /analysis/)
-  analysed(p); analysed(p, 'ux', { verdict: 'partly fits', headline: 'h', needs: [] })
-  const { sources, unproven } = sourcesFor(p)
+  const p = await make(), F = [await add(p, 'Cannot pay', {}), await add(p, 'Slow list', {}), await add(p, 'Old footer', { harm: 'cosmetic' }), await add(p, 'Money is lost', { harm: 'money' })], loose = await add(p, 'Only a hunch')
+  await assert.rejects(async () => startReview(p), /analysis/)
+  await analysed(p); await analysed(p, 'ux', { verdict: 'partly fits', headline: 'h', needs: [] })
+  const { sources, unproven } = await sourcesFor(p)
   assert.ok(!sources.some(s => s.ref === `F${loose}`)); assert.equal(unproven, 1)
-  const d = startReview(p, 2), now = () => directions.get(d.id)!
-  assert.equal(startReview(p).id, d.id, 'one review at a time')
-  await until(() => { if (now().status === 'stuck') { if (nextPart(now())?.do !== 'try') throw new Error(now().error!); skipPart(d.id) } return now().status === 'open' })
-  const open = now()
+  const d = await startReview(p, 2), now = async () => (await directions.get(d.id))!
+  assert.equal((await startReview(p)).id, d.id, 'one review at a time')
+  await until(async () => { if ((await now()).status === 'stuck') { if (nextPart(await now())?.do !== 'try') throw new Error((await now()).error!); await skipPart(d.id) } return (await now()).status === 'open' })
+  const open = await now()
   assert.deepEqual([open.view!.call, open.view!.sure, open.ways.length, open.trials.length, open.doubt!.result], ['redesign', 'medium', 2, 4, 'shaken'])
   assert.deepEqual(open.ways[0].refs.length, 1)
   assert.deepEqual(open.trials.filter(t => t.on === 'drawn').map(t => t.prefers), [1, 2], 'A is another direction for each persona')
   const page = readFileSync(join(screensDir(d.id), '1', '1.html'), 'utf8'); assert.doesNotMatch(page, /script|evil|onclick/)
-  assert.equal(projects.get(p.id)!.config.direction, null); assert.ok(F.every(i => !get(i).later && !get(i).course))
+  assert.equal((await projects.get(p.id))!.config.direction, null); assert.ok(await everyEach(F, async i => !(await get(i)).later && !(await get(i)).course))
 
-  const before = worth(get(F[0])).score, order = ranked(findings.forProject(p.id)).length
-  choose(d.id, 1); assert.throws(() => choose(d.id, 2))
-  await until(() => now().status === 'chosen')
-  assert.equal(projects.get(p.id)!.config.direction!.title, 'One'); assert.equal(now().steps!.length, 2)
-  const f = F.map(get), up = f.filter(x => x.course === 'serves'), off = f.filter(x => x.course === 'off')
-  assert.ok(up.length + off.length > 0, 'the findings were sorted'); assert.ok(off.every(x => x.later)); assert.notEqual(get(F[3]).course, 'off', 'lost money is never set aside')
-  if (get(F[0]).course === 'serves') assert.ok(worth(get(F[0])).score > before)
+  const before = worth(await get(F[0])).score, order = ranked(await findings.forProject(p.id)).length
+  await choose(d.id, 1); await assert.rejects(async () => choose(d.id, 2))
+  await until(async () => (await now()).status === 'chosen')
+  assert.equal((await projects.get(p.id))!.config.direction!.title, 'One'); assert.equal((await now()).steps!.length, 2)
+  const f = await mapEach(F, get), up = f.filter(x => x.course === 'serves'), off = f.filter(x => x.course === 'off')
+  assert.ok(up.length + off.length > 0, 'the findings were sorted'); assert.ok(off.every(x => x.later)); assert.notEqual((await get(F[3])).course, 'off', 'lost money is never set aside')
+  if ((await get(F[0])).course === 'serves') assert.ok(worth(await get(F[0])).score > before)
 
-  assert.equal(findings.forProject(p.id).some(x => x.title === 'First step'), false, 'a step waits for your yes')
-  const s = sayStep(d.id, 0, true).steps![0]; assert.equal(get(s.findingId!).status, 'accepted'); sayStep(d.id, 1, false); assert.throws(() => sayStep(d.id, 0, true))
-  dropCourse(d.id)
-  assert.equal(projects.get(p.id)!.config.direction, null); assert.ok(F.every(i => !get(i).later && !get(i).course)); assert.equal(ranked(findings.forProject(p.id)).length, order + 1)
+  assert.equal((await findings.forProject(p.id)).some(x => x.title === 'First step'), false, 'a step waits for your yes')
+  const s = (await sayStep(d.id, 0, true)).steps![0]; assert.equal((await get(s.findingId!)).status, 'accepted'); await sayStep(d.id, 1, false); await assert.rejects(async () => sayStep(d.id, 0, true))
+  await dropCourse(d.id)
+  assert.equal((await projects.get(p.id))!.config.direction, null); assert.ok(await everyEach(F, async i => !(await get(i)).later && !(await get(i)).course)); assert.equal(ranked(await findings.forProject(p.id)).length, order + 1)
 })
-test('what was fixed since is named as fixed, not as evidence', () => {
-  const p = make(); add(p, 'Cannot pay', {}); const old = add(p, 'No help card', {})
-  findings.setFix(old, { result: 'opened', summary: 'Shows a card.', prs: [{ state: 'merged' }] } as never)
-  const { sources, text } = sourcesFor(p)
+test('what was fixed since is named as fixed, not as evidence', async () => {
+  const p = await make(); await add(p, 'Cannot pay', {}); const old = await add(p, 'No help card', {})
+  await findings.setFix(old, { result: 'opened', summary: 'Shows a card.', prs: [{ state: 'merged' }] } as never)
+  const { sources, text } = await sourcesFor(p)
   assert.ok(!sources.some(s => s.ref === `F${old}`)); assert.match(text, /Fixed since[^]*- No help card\. Shows a card\./)
 })
 test('a quote that was escaped twice reads as a quote', () => {
   assert.deepEqual(plainQuotes({ why: 'It said \\"Hi\\"', n: 1, list: ['\\"a\\"'], none: null }), { why: 'It said "Hi"', n: 1, list: ['"a"'], none: null })
 })
 test('at the weekly limit a review asks once, and your yes covers the rest of it', async () => {
-  const p = make(); analysed(p); analysed(p, 'ux', { verdict: 'partly fits', headline: 'h', needs: [] })
-  for (const t of ['Cannot pay', 'Slow list', 'Old footer']) add(p, t, {})
-  const day = 86_400_000, full = { fiveHour: 0.1, sevenDay: 0.99, sevenDayResetsAt: Math.round((Date.now() + 3 * day) / 1000), at: Date.now() }, before = settings.usage('claude')
-  settings.setUsage(full, 'claude')
+  const p = await make(); await analysed(p); await analysed(p, 'ux', { verdict: 'partly fits', headline: 'h', needs: [] })
+  for (const t of ['Cannot pay', 'Slow list', 'Old footer']) await add(p, t, {})
+  const day = 86_400_000, full = { fiveHour: 0.1, sevenDay: 0.99, sevenDayResetsAt: Math.round((Date.now() + 3 * day) / 1000), at: Date.now() }, before = await settings.usage('claude')
+  await settings.setUsage(full, 'claude')
   try {
-    const d = startReview(p, 2), now = () => directions.get(d.id)!
-    await until(() => now().status !== 'working'); assert.equal(now().status, 'held'); assert.match(now().error!, /weekly/)
-    goOn(d.id); const seen = new Set<string>()
-    await until(() => { seen.add(now().status); if (now().status === 'stuck') skipPart(d.id); return now().status === 'open' })
+    const d = await startReview(p, 2), now = async () => (await directions.get(d.id))!
+    await until(async () => (await now()).status !== 'working'); assert.equal((await now()).status, 'held'); assert.match((await now()).error!, /weekly/)
+    await goOn(d.id); const seen = new Set<string>()
+    await until(async () => { seen.add((await now()).status); if ((await now()).status === 'stuck') await skipPart(d.id); return (await now()).status === 'open' })
     assert.ok(!seen.has('held'), 'it does not ask again')
-  } finally { settings.setUsage(before, 'claude') }
+  } finally { await settings.setUsage(before, 'claude') }
 })
 test('a part that fails waits for you, a restart too, and stopping ends it', async () => {
-  const p = make(); analysed(p); writeFileSync(broken, '')
-  const d = startReview(p); await until(() => directions.get(d.id)!.status === 'stuck')
-  assert.match(directions.get(d.id)!.error!, /broke/); assert.throws(() => skipPart(d.id))
-  directions.save({ ...directions.get(d.id)!, status: 'working' }); resumeDirections(); assert.equal(directions.get(d.id)!.status, 'stuck')
-  goOn(d.id); await until(() => directions.get(d.id)!.status === 'stuck')
-  stopReview(d.id); assert.equal(directions.get(d.id)!.status, 'stopped'); assert.throws(() => goOn(d.id)); assert.notEqual(startReview(p).id, d.id)
-  await until(() => directions.latest(p.id)!.status === 'stuck')
+  const p = await make(); await analysed(p); writeFileSync(broken, '')
+  const d = await startReview(p); await until(async () => (await directions.get(d.id))!.status === 'stuck')
+  assert.match((await directions.get(d.id))!.error!, /broke/); await assert.rejects(async () => skipPart(d.id))
+  await directions.save({ ...(await directions.get(d.id))!, status: 'working' }); await resumeDirections(); assert.equal((await directions.get(d.id))!.status, 'stuck')
+  await goOn(d.id); await until(async () => (await directions.get(d.id))!.status === 'stuck')
+  await stopReview(d.id); assert.equal((await directions.get(d.id))!.status, 'stopped'); await assert.rejects(async () => goOn(d.id)); assert.notEqual((await startReview(p)).id, d.id)
+  await until(async () => (await directions.latest(p.id))!.status === 'stuck')
 })
 test('personas meet the drawings under letters, and nothing else of the disk', async () => {
-  const id = directions.all().find(x => existsSync(join(screensDir(x.id), '1', '1.html')))!.id, site = await serveScreens(id, { A: 1 })
+  const id = (await directions.all()).find(x => existsSync(join(screensDir(x.id), '1', '1.html')))!.id, site = await serveScreens(id, { A: 1 })
   const ask = (path: string) => fetch(site.url + path).then(async r => [r.status, r.headers.get('content-security-policy'), await r.text()] as const)
   const [ok, rules, text] = await ask('A/1.html'); assert.equal(ok, 200); assert.match(rules!, /sandbox/); assert.match(text, /2\.html/)
   for (const bad of ['B/1.html', 'A/9.html', '1/1.html', 'A/..%2f1.html', '']) assert.equal((await ask(bad))[0], 404)

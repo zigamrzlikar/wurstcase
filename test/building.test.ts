@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { Finding, Fix, Project, Run } from '../server/types.ts'
+import { everyEach, mapEach } from '../server/each.ts'
 
 /** Stands in for GitHub's program: one repository with two issues, one with none, one without a sign-in. */
 const calls = join(tmp, 'gh-calls')
@@ -34,15 +35,15 @@ const { waitsForYou } = await import('../server/work.ts')
 
 const repo = join(tmp, 'projects/on-github'); mkdirSync(repo, { recursive: true })
 execFileSync('git', ['init', '-q'], { cwd: repo }); execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:me/shop.git'], { cwd: repo })
-const make = (id: string, path = repo): Project => { const p = { id, name: id, repos: [{ name: id, path }], paused: false, createdAt: 1, config: { ...defaultConfig(), linearTeamId: 'team' } }; projects.insert(p); return p }
-const bring = (p: Project, set = {}) => { const run = runs.insert(p.id, 'intake', 'manual', { set }); return intake({ project: p, run, signal: new AbortController().signal, log: () => {} } as never) }
+const make = async (id: string, path = repo): Promise<Project> => { const p = { id, name: id, repos: [{ name: id, path }], paused: false, createdAt: 1, config: { ...defaultConfig(), linearTeamId: 'team' } }; await projects.insert(p); return p }
+const bring = async (p: Project, set = {}) => { const run = await runs.insert(p.id, 'intake', 'manual', { set }); return await intake({ project: p, run, signal: new AbortController().signal, log: () => {} } as never) }
 
 test('issues of a project on GitHub come in without any set-up, and wait for a yes', async () => {
-  const p = make('issues')
+  const p = await make('issues')
   await bring(p); await bring(p)
-  const all = findings.forProject(p.id)
+  const all = await findings.forProject(p.id)
   assert.deepEqual(all.map(f => [f.origin?.key, f.kind, f.status]).sort(), [['me/shop#2', 'feature', 'new'], ['me/shop#3', 'bug', 'new']])
-  assert.ok(all.every(f => waitsForYou(f)))
+  assert.ok(await everyEach(all, async f => waitsForYou(f)))
   await bring(p, { feed: 'github', filter: '--web', product: 'me/other' })
   const last: string[] = JSON.parse(readFileSync(calls, 'utf8').trim().split('\n').at(-1)!)
   assert.ok(last.includes('me/other') && last.includes('--search=--web') && !last.includes('--web'), 'what you type is never an option')
@@ -51,8 +52,8 @@ test('issues of a project on GitHub come in without any set-up, and wait for a y
   await assert.doesNotReject(bring(p, { feed: 'github', product: 'me/none' }))
 })
 
-test('a source you added comes before the one that is built in', () => {
-  const p = make('which'), own = { id: 'a', type: 'jira', name: 'Tickets', url: 'u' }, off = make('off', tmp)
+test('a source you added comes before the one that is built in', async () => {
+  const p = await make('which'), own = { id: 'a', type: 'jira', name: 'Tickets', url: 'u' }, off = await make('off', tmp)
   assert.equal(sourceOf(p, '', []).id, 'github')
   assert.equal(sourceOf(p, '', [own]).id, 'a')
   assert.equal(sourceOf(p, 'linear', [own]).id, 'linear')
@@ -62,14 +63,14 @@ test('a source you added comes before the one that is built in', () => {
 })
 
 test('Linear issues of others come in tied to their issue, and our own do not come back', async () => {
-  const p = make('lin'), [mine] = findings.add(p.id, 0, [{ source: 's', kind: 'bug', title: 'Ours', detail: 'd', evidence: 'e', suggestion: 's', severity: 'low', effort: 'S' }])
-  findings.setLinear(mine, { id: 't-1', identifier: 'T-1' })
+  const p = await make('lin'), [mine] = await findings.add(p.id, 0, [{ source: 's', kind: 'bug', title: 'Ours', detail: 'd', evidence: 'e', suggestion: 's', severity: 'low', effort: 'S' }])
+  await findings.setLinear(mine, { id: 't-1', identifier: 'T-1' })
   await bring(p, { feed: 'linear' }); await bring(p, { feed: 'linear' })
-  const got = findings.forProject(p.id).filter(f => f.origin)
-  assert.deepEqual(got.map(f => [f.title, f.linearIdentifier, f.severity, waitsForYou(f)]), [['Theirs', 'T-2', 'high', true]])
+  const got = (await findings.forProject(p.id)).filter(f => f.origin)
+  assert.deepEqual(await mapEach(got, async f => [f.title, f.linearIdentifier, f.severity, await waitsForYou(f)]), [['Theirs', 'T-2', 'high', true]])
   assert.equal(asked.at(-1).variables.filter.team.id.eq, 'team')
-  findings.setStatus(got[0].id, 'accepted')
-  assert.equal(waitsForYou(findings.get(got[0].id)!), false)
+  await findings.setStatus(got[0].id, 'accepted')
+  assert.equal(await waitsForYou((await findings.get(got[0].id))!), false)
 })
 
 test('everything that may be built stands in one place', () => {
@@ -80,19 +81,19 @@ test('everything that may be built stands in one place', () => {
 })
 
 test('a conversation opens only after its job, and only by a name that is safe', async () => {
-  const p = make('open'), { id } = runs.insert(p.id, 'fix', 'manual', {}), thread = { id: 'abcdef12-3456', agent: 'claude' as const, model: 'opus', effort: '', cwd: join(tmp, 'gone'), at: 1 }
-  runs.setThread(id, thread); runs.setThread(id, { ...thread, id: null, at: 2 })
-  const r = runs.get(id)!
+  const p = await make('open'), { id } = await runs.insert(p.id, 'fix', 'manual', {}), thread = { id: 'abcdef12-3456', agent: 'claude' as const, model: 'opus', effort: '', cwd: join(tmp, 'gone'), at: 1 }
+  await runs.setThread(id, thread); await runs.setThread(id, { ...thread, id: null, at: 2 })
+  const r = (await runs.get(id))!
   const cd = (path: string) => process.platform === 'win32' ? `Set-Location -LiteralPath '${path.replaceAll("'", "''")}' -ErrorAction Stop;` : `cd '${path}' &&`
-  assert.deepEqual(shown(r).map(t => t.command), [`${cd(repo)} claude --resume abcdef12-3456`, null])
-  assert.equal(shown({ ...r, threads: [{ ...thread, cwd: tmp, agent: 'codex' }] })[0].command, `${cd(tmp)} codex resume abcdef12-3456`)
+  assert.deepEqual((await shown(r)).map(t => t.command), [`${cd(repo)} claude --resume abcdef12-3456`, null])
+  assert.equal((await shown({ ...r, threads: [{ ...thread, cwd: tmp, agent: 'codex' }] }))[0].command, `${cd(tmp)} codex resume abcdef12-3456`)
   await assert.rejects(openThread(r, 0, 'terminal'), /once the job has ended/)
-  runs.finish(id, 'done', {})
-  await assert.rejects(openThread(runs.get(id)!, 1, 'app'), /not saved/)
-  await assert.rejects(openThread(runs.get(id)!, 7, 'app'), /no such/)
-  const odd = { ...runs.get(id)!, threads: [{ ...thread, id: 'two words here' }] } as Run
+  await runs.finish(id, 'done', {})
+  await assert.rejects(openThread((await runs.get(id))!, 1, 'app'), /not saved/)
+  await assert.rejects(openThread((await runs.get(id))!, 7, 'app'), /no such/)
+  const odd = { ...(await runs.get(id))!, threads: [{ ...thread, id: 'two words here' }] } as Run
   await assert.rejects(openThread(odd, 0, 'terminal'), /does not trust/)
-  assert.equal(shown(odd)[0].command, null)
+  assert.equal((await shown(odd))[0].command, null)
 })
 
 test('a pull request closes the GitHub issue it came from, and no other', async () => {
@@ -103,7 +104,7 @@ test('a pull request closes the GitHub issue it came from, and no other', async 
 })
 
 test('requests are read beside a build, but two jobs that touch the project never run together', async () => {
-  const { next } = await import('../server/queue.ts'), r = (id: number, kind: string) => ({ id, kind, projectId: 'a' }) as Run
+  const { next } = await import('../server/jobs.ts'), r = (id: number, kind: string) => ({ id, kind, projectId: 'a' }) as Run
   assert.equal(next([r(2, 'fix'), r(3, 'intake')], [r(1, 'fix')], 2)?.id, 3)
   assert.equal(next([r(2, 'fix')], [r(1, 'intake')], 2)?.id, 2)
   assert.equal(next([r(2, 'intake')], [r(1, 'intake')], 2), null)

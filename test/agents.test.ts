@@ -15,8 +15,8 @@ const { setupPatch } = await import('../server/setup.ts')
 
 const configOf = (args: string[]) => Object.fromEntries(args.flatMap((a, i) => a === '-c' ? [[args[i + 1].split('=')[0], args[i + 1].slice(args[i + 1].indexOf('=') + 1)]] : []))
 
-test('a new factory runs nothing by itself and asks before it bills an API account', () => {
-  const s = settings.get()
+test('a new factory runs nothing by itself and asks before it bills an API account', async () => {
+  const s = await settings.get()
   assert.deepEqual([s.schedulerOn, s.apiBilling, s.ready, s.agent], [false, false, false, 'claude'])
   const api = { state: 'ready', billing: 'api', plan: null } as const
   assert.match(refusal(AGENTS.claude, api, false)!, /API account/)
@@ -60,16 +60,16 @@ test('limits are sorted by how long they last', () => {
   assert.equal(codexUsage({}), null)
 })
 
-test('the set-up takes only folders that exist and agents it knows', () => {
-  const s = settings.get(), at = join(tmp, 'projects')
+test('the set-up takes only folders that exist and agents it knows', async () => {
+  const s = await settings.get(), at = join(tmp, 'projects')
   assert.deepEqual(setupPatch({ folders: [at, at], agent: 'nobody', apiBilling: 'yes' }, s), { folders: [folder(at)] })
   assert.throws(() => setupPatch({ folders: [join(tmp, 'nowhere')] }, s))
   assert.deepEqual(setupPatch({ agent: 'codex', keepOut: [' work ', ''], ready: true }, s), { agent: 'codex', model: '', effort: '', build: { agent: '', model: '', effort: '' }, keepOut: ['work'], ready: true })
 })
 
-test('repositories are found in several folders, once each', () => {
+test('repositories are found in several folders, once each', async () => {
   mkdirSync(join(tmp, 'code/one/.git'), { recursive: true }); mkdirSync(join(tmp, 'code/group/two/.git'), { recursive: true })
-  const names = findRepos([join(tmp, 'code'), join(tmp, 'code/one')]).map(r => basename(r.path)).sort()
+  const names = (await findRepos([join(tmp, 'code'), join(tmp, 'code/one')])).map(r => basename(r.path)).sort()
   assert.deepEqual(names, ['one', 'two'])
 })
 

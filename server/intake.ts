@@ -1,9 +1,10 @@
 /** Brings requests and findings in from other tools: Jira, an add-on of yours, any address that answers with a list, or written by hand. */
 import { randomUUID } from 'node:crypto'
 import { addons, type Ask, type Source } from './addons.ts'
-import { findings, settings } from './db.ts'
+import { atomic, findings, settings } from './db.ts'
 import { githubIssues, onGithub } from './github.ts'
 import { getKey, openIssues, tie } from './linear.ts'
+import { onThisComputer } from './scope.ts'
 import { drop, keep, secret } from './vault.ts'
 import { setting, type Ctx, type StageResult } from './stages.ts'
 import type { Feed, Finding, Item, Project } from './types.ts'
@@ -40,14 +41,14 @@ export async function addFeed(raw: Parameters<typeof checkFeed>[0]): Promise<Fee
   // Asked once before it is kept, so a wrong address or token shows now and not in the next workflow.
   await read(feed, { filter: '', product: '', most: 1 }, AbortSignal.timeout(20_000), key || null)
   if (key) await keep(service(feed.id), key)
-  settings.set({ feeds: [...settings.get().feeds, feed] })
+  await atomic(async () => settings.set({ feeds: [...(await settings.get()).feeds, feed] }))
   return feed
 }
 export async function removeFeed(id: string) {
-  const s = settings.get()
+  const s = await settings.get()
   if (!s.feeds.some(f => f.id === id)) return
   await drop(service(id))
-  settings.set({ feeds: s.feeds.filter(f => f.id !== id) })
+  await atomic(async () => settings.set({ feeds: (await settings.get()).feeds.filter(f => f.id !== id) }))
 }
 
 const text = (v: unknown, max: number) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]|[\u{e0000}-\u{e007f}]/gu, '').trim().slice(0, max)
@@ -74,6 +75,8 @@ async function get(url: string, init: RequestInit, name: string, signal: AbortSi
 }
 
 async function read(f: Feed, ask: Ask, signal: AbortSignal, given?: string | null): Promise<Item[]> {
+  // Somebody else's server must not open whatever address it is given: it could be one inside its own network.
+  if (!onThisComputer()) throw new Error('Other tools can be connected only with Wurstcase on your own computer')
   const key = given === undefined ? await secret(service(f.id)) : given, bearer: Record<string, string> = key ? { authorization: `Bearer ${key}` } : {}
   if (!key && f.type !== 'list') throw new Error(`The token of ${f.name} is not stored any more. Add it again in Settings.`)
   if (f.type === 'jira') {
@@ -96,12 +99,12 @@ export function fromAnything(r: any): Item {
 }
 
 /** Puts items among the findings of a project. One that is there already is only brought up to date. */
-export function takeIn(projectId: string, runId: number, from: { feed: string | null; type: Feed['type'] | 'hand'; name: string }, items: Item[], as = 'auto') {
+export async function takeIn(projectId: string, runId: number, from: { feed: string | null; type: Feed['type'] | 'hand'; name: string }, items: Item[], as = 'auto') {
   const out: { id: number; title: string; fresh: boolean }[] = []
   for (const i of items) {
     const title = text(i.title, 200).replace(/\s+/g, ' ')
     if (!title || !i.key) continue
-    const url = i.url && link(i.url), r = findings.take(projectId, runId, { source: from.name, kind: as === 'auto' ? i.kind : as, title, detail: text(i.text, 6000) || title, evidence: from.type === 'hand' ? 'Written by hand' : url ? `${from.name}, ${url}` : `${from.name}, ${i.key}`, suggestion: '', severity: i.severity, effort: 'M' },
+    const url = i.url && link(i.url), r = await findings.take(projectId, runId, { source: from.name, kind: as === 'auto' ? i.kind : as, title, detail: text(i.text, 6000) || title, evidence: from.type === 'hand' ? 'Written by hand' : url ? `${from.name}, ${url}` : `${from.name}, ${i.key}`, suggestion: '', severity: i.severity, effort: 'M' },
       { feed: from.feed, type: from.type, name: from.name, key: i.key, url: url || null, state: i.state ? text(i.state, 60) : null, at: Date.now(), ...(i.people && { people: i.people }) })
     out.push({ id: r.id, title, fresh: r.fresh })
   }
@@ -122,7 +125,7 @@ async function fromGithub(p: Project, ask: Ask, signal: AbortSignal): Promise<It
 }
 
 export async function intake(c: Ctx): Promise<StageResult> {
-  const most = setting<number>(c, 'most'), f = sourceOf(c.project, setting<string>(c, 'feed'), settings.get().feeds)
+  const most = setting<number>(c, 'most'), f = sourceOf(c.project, setting<string>(c, 'feed'), (await settings.get()).feeds)
   c.log('step', `Asking ${f.name}`)
   const ask: Ask = { filter: setting<string>(c, 'filter'), product: setting<string>(c, 'product'), most }, { linearTeamId, linearProjectId } = c.project.config
   let issues: Awaited<ReturnType<typeof openIssues>> = []
@@ -130,13 +133,13 @@ export async function intake(c: Ctx): Promise<StageResult> {
     if (!await getKey()) throw new Error('Linear is not connected yet. Connect it in Settings.')
     if (!linearTeamId) throw new Error(`Choose a Linear team for ${c.project.name} first, in its Linear step`)
     // What the factory sent there itself is known already.
-    const ours = new Set(findings.forProject(c.project.id).filter(x => x.origin?.type !== 'linear').map(x => x.linearId))
+    const ours = new Set((await findings.forProject(c.project.id)).filter(x => x.origin?.type !== 'linear').map(x => x.linearId))
     issues = (await openIssues(linearTeamId, linearProjectId, Math.min(100, most + ours.size), ask.filter)).filter(i => !ours.has(i.id))
   }
   const got = (f.type === 'linear' ? issues.map((i): Item => ({ key: i.identifier, title: i.title, text: i.description, kind: kindOf(i.labels.nodes), severity: i.priority === 1 || i.priority === 2 ? 'high' : i.priority === 4 ? 'low' : 'medium', url: i.url, state: i.state.name }))
     : f.type === 'github' ? await fromGithub(c.project, ask, c.signal) : await read(f, ask, c.signal)).slice(0, most)
-  const list = takeIn(c.project.id, c.run.id, { feed: f.id, type: f.type, name: f.name }, got, setting<string>(c, 'as')), fresh = list.filter(x => x.fresh)
-  for (const x of list) { const key = findings.get(x.id)?.origin?.key, issue = issues.find(i => i.identifier === key); if (issue) tie(x.id, issue) }
+  const list = await takeIn(c.project.id, c.run.id, { feed: f.id, type: f.type, name: f.name }, got, setting<string>(c, 'as')), fresh = list.filter(x => x.fresh)
+  for (const x of list) { const key = (await findings.get(x.id))?.origin?.key, issue = issues.find(i => i.identifier === key); if (issue) await tie(x.id, issue) }
   c.log('step', `${got.length} items, ${fresh.length} new`)
   return { output: { from: f.name, ids: list.map(x => x.id), added: fresh.map(({ id, title }) => ({ id, title })), known: list.length - fresh.length }, cost: 0 }
 }

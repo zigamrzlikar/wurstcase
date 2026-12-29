@@ -4,10 +4,11 @@ import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { DATA_DIR } from './config.ts'
 import { runAgent } from './agents/index.ts'
-import { findings } from './db.ts'
+import { atomic, findings } from './db.ts'
 import { git } from './discover.ts'
 import { activePersonas } from './evidence.ts'
 import { mine, NO_PAGE, openPrs, whoFound } from './fix.ts'
+import { buildIt } from './offer.ts'
 import { checkout, retestText, writeRetest } from './github.ts'
 import { browserFor, codeTools, emptyDir, ground, known, latest, list, loginText, obj, oneOf, openProduct, reader, setting, str, VOICE, type Ctx, type StageResult } from './stages.ts'
 import { acceptOf } from './plan.ts'
@@ -17,16 +18,16 @@ import type { Compare, Finding, Persona, Project, Retest, Try, Work } from './ty
 import { winner } from './vote.ts'
 
 const NEWCOMER: Persona = { id: 'newcomer', name: 'Robin', role: 'somebody who sees this product for the first time', goal: 'Find out whether this change is good for the people who use it', context: 'You have no stake in the product or in the idea.', device: 'desktop', patience: 'medium' }
-export const save = (id: number, patch: Partial<Work>) => { const f = findings.get(id); if (f) findings.setWork(id, { tries: [], spec: null, review: null, compare: null, ...f.work, ...patch }) }
+export const save = (id: number, patch: Partial<Work>) => atomic(async () => { const f = await findings.get(id); if (f) await findings.setWork(id, { tries: [], spec: null, review: null, compare: null, ...f.work, ...patch }) })
 
 /** The persona it fits best first, then the others. */
-export function peopleFor(p: Project, f: Finding, most: number): Persona[] {
-  const first = whoFound(p, f)?.who, all = activePersonas(p.config.personas)
+export async function peopleFor(p: Project, f: Finding, most: number): Promise<Persona[]> {
+  const first = (await whoFound(p, f))?.who, all = activePersonas(p.config.personas)
   return [...(first ? [all.find(x => x.id === first.id) ?? first] : []), ...all.filter(x => x.id !== first?.id)].slice(0, most)
 }
 /** Somebody who neither reported it nor tried it before. */
-export function independent(p: Project, f: Finding): Persona {
-  const met = new Set([whoFound(p, f)?.who.id, ...(f.work?.tries.map(t => t.personaId) ?? [])])
+export async function independent(p: Project, f: Finding): Promise<Persona> {
+  const met = new Set([(await whoFound(p, f))?.who.id, ...(f.work?.tries.map(t => t.personaId) ?? [])])
   return activePersonas(p.config.personas).find(x => !met.has(x.id)) ?? NEWCOMER
 }
 const play = (who: Persona) => `You are ${who.name}, ${who.role}. ${who.context}\nDevice: ${who.device}. Patience: ${who.patience}.`
@@ -36,9 +37,9 @@ const shots = (c: Ctx) => join(DATA_DIR, 'shots', String(c.run.id))
 const real = (c: Ctx, name: unknown) => typeof name === 'string' && /^(ref-)?\d+\.jpg$/.test(name) && existsSync(join(shots(c), name)) ? name : null
 
 export async function tryout(c: Ctx): Promise<StageResult> {
-  const f = mine(c), who = c.project.config.personas.find(p => p.id === c.run.params.personaId), bug = f.kind === 'bug'
+  const f = await mine(c), who = c.project.config.personas.find(p => p.id === c.run.params.personaId), bug = f.kind === 'bug'
   if (!who) throw new Error('This persona was removed from the project')
-  const keepTry = (t: Try) => save(f.id, { tries: [...(findings.get(f.id)?.work?.tries ?? []).filter(x => x.personaId !== who.id), t] }), base = { personaId: who.id, runId: c.run.id, at: Date.now() }
+  const keepTry = (t: Try) => atomic(async () => save(f.id, { tries: [...((await findings.get(f.id))?.work?.tries ?? []).filter(x => x.personaId !== who.id), t] })), base = { personaId: who.id, runId: c.run.id, at: Date.now() }
   const schema = (shot: boolean) => obj({
     result: { ...oneOf('met', 'not_met', 'could_not_tell'), description: bug ? 'met if the problem happened to you. not_met if you went through it and it did not.' : 'met if you missed what is asked for. not_met if the product already gives it to you.' },
     steps: { type: 'string', description: 'What you did, so somebody else can repeat it' }, saw: { type: 'string', description: 'What happened, in 1 to 3 sentences' },
@@ -50,10 +51,10 @@ export async function tryout(c: Ctx): Promise<StageResult> {
     const { output, cost } = await runAgent<any>({
       ...reader(c), tools: ['Read', 'Grep', 'Glob'], schema: schema(false),
       system: `You play one specific person and follow what a product would do for them by reading its code, because it cannot be opened here. You say what the code shows, not what you were told to expect.\n${VOICE}`,
-      prompt: `${play(who)}\n\nSomebody reported or asked for this:\n${told(f)}\n\nFind the screens and the code it is about and follow, step by step, what would happen to you. Answer could_not_tell unless the code leaves no doubt. Name the files in the steps.\n\n${known(c.project)}`,
+      prompt: `${play(who)}\n\nSomebody reported or asked for this:\n${told(f)}\n\nFind the screens and the code it is about and follow, step by step, what would happen to you. Answer could_not_tell unless the code leaves no doubt. Name the files in the steps.\n\n${await known(c.project)}`,
     })
     const t: Try = { ...base, who: from(who), result: output.result, steps: `Read in the code, not tried: ${output.steps}`, saw: output.saw, wish: output.wish, shot: null }
-    keepTry(t)
+    await keepTry(t)
     return { output: { findingId: f.id, ...t }, cost }
   }
   try {
@@ -73,13 +74,13 @@ ${loginText(open)}${open.account ? 'Never write the password in your report.' : 
 ${ground(c, open)}`,
     })
     const o = JSON.parse(open.hide(JSON.stringify(output))), t: Try = { ...base, who: from(who, open.account), result: o.result, steps: o.steps, saw: o.saw, wish: o.wish, shot: real(c, o.screenshot) }
-    keepTry(t)
+    await keepTry(t)
     return { output: { findingId: f.id, ...t }, cost }
   } finally { open.visit.stop() }
 }
 
 export async function expect(c: Ctx): Promise<StageResult> {
-  const f = mine(c), bug = f.kind === 'bug', a = latest(c.project, 'analyse')
+  const f = await mine(c), bug = f.kind === 'bug', a = await latest(c.project, 'analyse')
   const { output, cost } = await runAgent<any>({
     ...reader(c), tools: codeTools(c, isOutside(f)),
     system: `You work out what a product should do before anybody changes it. You decide from what the product promises, what its code and tests intend and what its users need, and you say which of these you used. You can only read.\n${VOICE}`,
@@ -97,16 +98,17 @@ ${learned(f)}
 
 - Read the code of the part it is about, the texts around it, and its tests.
 - ${bug ? 'What the code does today is not proof that it is right. If two readings are possible, take the one that fits the rest of the product and costs the user least.' : 'Start from the need behind the wish, not from the solution somebody proposed. Fit it into the screens that exist, in the words and patterns of the product. Say what you leave out.'}
+- ${buildIt(f)}
 
-${known(c.project)}`,
+${await known(c.project)}`,
   })
   const spec = { ...output, runId: c.run.id, at: Date.now() }
-  save(f.id, { spec, review: null, plan: null })
+  await save(f.id, { spec, review: null, plan: null })
   return { output: { findingId: f.id, ...output }, cost }
 }
 
 export async function critique(c: Ctx): Promise<StageResult> {
-  const f = mine(c), who = independent(c.project, f), design = winner(f.id), a = latest(c.project, 'analyse'), page = design?.candidate.file ? join(design.dir, design.candidate.file) : null
+  const f = await mine(c), who = await independent(c.project, f), design = await winner(f.id), a = await latest(c.project, 'analyse'), look = design?.candidate.picture?.file ?? design?.candidate.file, page = look ? join(design!.dir, look) : null
   const { output, cost } = await runAgent<any>({
     cwd: emptyDir(), ...(page && { addDirs: [design!.dir] }), tools: page ? ['Read'] : [], signal: c.signal, onEvent: c.log,
     system: `You play one specific person who is asked about a change before it is built. You did not come up with it and owe nobody a yes. You judge it by what it would do for you and for others like you.\n${VOICE}`,
@@ -127,15 +129,15 @@ Go through it in your head as if you met it in the product. Would you notice it,
   })
   const review = { ...output, changes: output.verdict === 'change' ? output.changes : [], who: from(who), runId: c.run.id, at: Date.now() }
   // A plan made before this did not know it.
-  save(f.id, { review, plan: null })
+  await save(f.id, { review, plan: null })
   return { output: { findingId: f.id, ...review }, cost }
 }
 
 /** The same person uses the product as it was and as it would be, one after the other. */
 export async function compare(c: Ctx): Promise<StageResult> {
-  const f = mine(c), prs = openPrs(f)
+  const f = await mine(c), prs = openPrs(f)
   if (!f.fix || !prs.length) throw new Error('There is no open pull request to compare')
-  const who = setting(c, 'who') === 'other' ? independent(c.project, f) : whoFound(c.project, f)?.who ?? NEWCOMER, tier = who.tier ?? tiersOf(c.project)[0]?.id
+  const who = setting(c, 'who') === 'other' ? await independent(c.project, f) : (await whoFound(c.project, f))?.who ?? NEWCOMER, tier = who.tier ?? tiersOf(c.project)[0]?.id
   c.log('step', 'Getting the changed code from GitHub')
   const all = await checkout(c.project, f.id, prs, c.signal), commits = prs.map(p => git(all.find(x => x.repo.name === p.repo)!.dir, 'rev-parse', 'HEAD')), asked = acceptOf(f).length ? `\nIt was meant to do this:\n${acceptOf(f).map(a => `- ${a}`).join('\n')}` : ''
   let cost = 0, account: string | undefined
@@ -155,17 +157,16 @@ export async function compare(c: Ctx): Promise<StageResult> {
     } finally { open.visit.stop() }
   }
   const finish = async (o: Compare, retest: Retest): Promise<StageResult> => {
-    save(f.id, { compare: o })
-    const now = findings.get(f.id)
-    if (now?.fix) findings.setFix(f.id, { ...now.fix, retest })
+    await save(f.id, { compare: o })
+    await atomic(async () => { const now = await findings.get(f.id); if (now?.fix) await findings.setFix(f.id, { ...now.fix, retest }) })
     for (const p of prs) await writeRetest(p, retestText(retest)).catch(e => c.log('blocked', `The result was not added to the pull request: ${e.message}`))
     return { output: { findingId: f.id, ...o }, cost }
   }
-  const unknown = (): Promise<StageResult> => { const o: Compare = { verdict: 'could_not_tell', before: '', after: NO_PAGE, shotBefore: null, shotAfter: null, who: from(who), runId: c.run.id, at: Date.now() }; return finish(o, { verdict: 'could_not_tell', who: o.who, same: true, steps: '', saw: NO_PAGE, shot: null, broke: [], commits, runId: c.run.id, at: o.at }) }
+  const unknown = async (): Promise<StageResult> => { const o: Compare = { verdict: 'could_not_tell', before: '', after: NO_PAGE, shotBefore: null, shotAfter: null, who: from(who), runId: c.run.id, at: Date.now() }; return await finish(o, { verdict: 'could_not_tell', who: o.who, same: true, steps: '', saw: NO_PAGE, shot: null, broke: [], commits, runId: c.run.id, at: o.at }) }
   const picture = { type: 'string', description: 'The file name of the screenshot that shows it best, such as 3.jpg' }
   try {
     const before = await visit(false, obj({ steps: str, saw: { type: 'string', description: 'How it went and what it cost you, in 1 to 3 sentences' }, screenshot: picture }), `Use the product as it is today and try to get this done:\n${told(f)}`)
-    if (!before) return unknown()
+    if (!before) return await unknown()
     // The second visit numbers its pictures from 1 again.
     if (existsSync(shots(c))) for (const s of readdirSync(shots(c))) if (/^\d+\.jpg$/.test(s)) renameSync(join(shots(c), s), join(shots(c), `ref-${s}`))
     const shotBefore = real(c, `ref-${before.screenshot}`)
@@ -175,7 +176,7 @@ export async function compare(c: Ctx): Promise<StageResult> {
       verdict: { ...oneOf('better', 'same', 'worse', 'could_not_tell'), description: 'better only if you got there with less effort or doubt, or could do something you could not before' },
       steps: str, saw: { type: 'string', description: 'What is different for you now, in 1 to 3 sentences' }, screenshot: picture, broke: { ...list(str, 4), description: 'Things close to the change that look broken now. Empty if none.' },
     }), `You used this product before and tried to get this done:\n${told(f)}\n\nBefore the change, you did: ${before.steps}\nIt went like this: ${before.saw}\n\nNow you use the changed version. Do the same, then say whether it is better for you.${asked}`)
-    if (!after) return unknown()
+    if (!after) return await unknown()
     const shot = real(c, after.screenshot), verdict: Compare['verdict'] = after.verdict === 'better' && (!after.steps.trim() || !shot) ? 'could_not_tell' : after.verdict
     const o: Compare = { verdict, before: before.saw, after: after.saw, shotBefore, shotAfter: shot, who: from(who, account), runId: c.run.id, at: Date.now() }
     const retest: Retest = { verdict: verdict === 'better' ? 'fixed' : verdict === 'could_not_tell' ? 'could_not_tell' : 'still_there', who: o.who, same: true, steps: after.steps, saw: `Before: ${o.before} Now: ${o.after}`, shot, broke: verdict === 'could_not_tell' ? [] : after.broke, commits, runId: c.run.id, at: Date.now() }

@@ -27,13 +27,13 @@ const { findings, projects, runs, settings, defaultConfig } = await import('../s
 const { bundleFor } = await import('../server/discover.ts')
 const { addLogEntry, replaceBlock, writePage } = await import('../server/knowledge.ts')
 const { pushFinding, syncStates } = await import('../server/linear.ts')
-const { holdReason, isDue, next } = await import('../server/queue.ts')
+const { holdReason, isDue } = await import('../server/queue.ts'), { next } = await import('../server/jobs.ts')
 const { agentArgs } = await import('../server/agents/claude.ts')
 const { isLocal } = await import('../server/index.ts')
 test.after(() => { mock.close(); mock.closeAllConnections() })
 
 const project: Project = { id: 'shop', name: 'Shop', repos: [{ name: 'shop-web', path: join(tmp, 'projects/shop-web') }], paused: false, createdAt: 1, config: { ...defaultConfig(), bundle: 'shop', linearTeamId: 'team' } }
-projects.insert(project)
+await projects.insert(project)
 const item = (title: string) => ({ source: 'Ana', kind: 'ux', title, detail: 'd', evidence: 'e', suggestion: 's', severity: 'high' as const, effort: 'S' as const })
 const run = (id: number, projectId: string) => ({ id, projectId }) as Run
 
@@ -58,17 +58,17 @@ test('a job is due after its interval, never when off or not yet run', () => {
   assert.equal(isDue(null, 7, 99 * day), false)
 })
 
-test('a repeated finding counts up and a dismissed one stays dismissed', () => {
-  const r = runs.insert('shop', 'persona', 'manual')
-  const [id] = findings.add('shop', r.id, [item('Fix the checkout button')])
-  findings.setStatus(id, 'dismissed')
-  assert.deepEqual(findings.add('shop', r.id, [item('Fix the  checkout button!')]), [])
-  assert.equal(findings.get(id)!.seen, 2)
-  assert.equal(findings.get(id)!.status, 'dismissed')
+test('a repeated finding counts up and a dismissed one stays dismissed', async () => {
+  const r = await runs.insert('shop', 'persona', 'manual')
+  const [id] = await findings.add('shop', r.id, [item('Fix the checkout button')])
+  await findings.setStatus(id, 'dismissed')
+  assert.deepEqual(await findings.add('shop', r.id, [item('Fix the  checkout button!')]), [])
+  assert.equal((await findings.get(id))!.seen, 2)
+  assert.equal((await findings.get(id))!.status, 'dismissed')
 })
 
 test('Linear: a retry after a lost reply does not create a second issue, and states come back', async () => {
-  const [id] = findings.add('shop', 1, [item('Add search')])
+  const [id] = await findings.add('shop', 1, [item('Add search')])
   api.fail = true
   await assert.rejects(pushFinding(id))
   const f = await pushFinding(id)
@@ -77,12 +77,12 @@ test('Linear: a retry after a lost reply does not create a second issue, and sta
   assert.equal(api.auth, 'lin_api_test')
   api.issues.set(f.linearId!, { state: { name: 'Done', type: 'completed' } })
   await syncStates()
-  assert.equal(findings.get(id)!.linearDone, true)
+  assert.equal((await findings.get(id))!.linearDone, true)
 })
 
-test('knowledge: factory pages are added, pages by people stay as they were', () => {
+test('knowledge: factory pages are added, pages by people stay as they were', async () => {
   const o = { type: 'Overview', title: 'Shop: overview', description: 'd', tag: 'overview', model: 'sonnet', repos: [], body: '# Shop' }
-  writePage(project, 'factory-overview.md', o); writePage(project, 'factory-overview.md', o)
+  await writePage(project, 'factory-overview.md', o); await writePage(project, 'factory-overview.md', o)
   const read = (f: string) => readFileSync(join(tmp, 'knowledge/shop', f), 'utf8')
   assert.equal(read('project.md'), 'Written by a person\n')
   assert.match(read('factory-overview.md'), /status: draft/)
@@ -91,11 +91,11 @@ test('knowledge: factory pages are added, pages by people stay as they were', ()
   assert.ok(read('log.md').indexOf('Wurstcase') < read('log.md').indexOf('2026-01-02'))
 })
 
-test('knowledge: what you keep out is never matched to a folder of notes', () => {
-  assert.equal(bundleFor('shop-web'), 'shop')
-  settings.set({ keepOut: ['shop'] })
-  assert.equal(bundleFor('shop-web'), null)
-  settings.set({ keepOut: [] })
+test('knowledge: what you keep out is never matched to a folder of notes', async () => {
+  assert.equal(await bundleFor('shop-web'), 'shop')
+  await settings.set({ keepOut: ['shop'] })
+  assert.equal(await bundleFor('shop-web'), null)
+  await settings.set({ keepOut: [] })
 })
 
 test('log entries of one day share a heading', () => {

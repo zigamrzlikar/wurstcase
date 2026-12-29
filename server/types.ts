@@ -1,7 +1,10 @@
 import type { Phase } from './early.ts'
 import type { Reason } from './guests.ts'
+import type { MilestoneId } from './milestones.ts'
+import type { TeamId } from './teams.ts'
 
 export type RunKind = 'index' | 'analyse' | 'document' | 'plan' | 'persona' | 'competitors' | 'complaints' | 'verify' | 'visual' | 'ux' | 'pick' | 'vote' | 'fix' | 'retest' | 'notify' | 'intake' | 'tryout' | 'expect' | 'critique' | 'compare' | 'propose' | 'core' | 'ask' | 'decide' | 'direction'
+  | 'm-market' | 'm-landing' | 'm-policy' | 'm-brief' | 'm-words' | 'm-viewers' | 'm-platforms' | 'm-watch' | 'm-ads' | 'm-signals' | 'm-teardown' | 'm-answers' | 'm-strategy' | 'm-ideas' | 'm-formats' | 'm-hooks' | 'm-drafts' | 'm-adverts' | 'm-visuals' | 'm-reuse' | 'm-facts' | 'm-reading' | 'm-doubt' | 'm-voice' | 'm-publish' | 'm-results' | 'm-promote' | 'm-tests' | 'm-moments' | 'm-replies' | 'm-people' | 'm-own'
 export type RunStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 export type FindingStatus = 'new' | 'accepted' | 'dismissed'
 export type Trigger = 'enrolment' | 'manual' | 'schedule'
@@ -35,10 +38,10 @@ export interface Step {
   groups?: Group[]
   /** For a decision that can go back: how many times at most. */
   max?: number
-  /** For a step that waits: for your yes, some hours, a time of the day, or until you looked through the open changes. */
+  /** For a step that waits: for your yes, some hours, a time of the day, until you looked through the open changes, or for your part in marketing. */
   hold?: Hold
 }
-export type Hold = 'approve' | 'for' | 'until' | 'changes'
+export type Hold = 'approve' | 'for' | 'until' | 'changes' | 'ideas' | 'material' | 'pieces' | 'question'
 export interface Group { answer: string; kinds: string[] }
 /** What a step you wrote may look at. */
 export type Looks = 'code' | 'web' | 'both' | 'product'
@@ -109,6 +112,12 @@ export interface ProjectConfig {
   directionLater: number
   /** Days between automatic runs. 0 turns a job off. */
   schedule: { refresh: number; persona: number; competitors: number; complaints: number }
+  /** How many small jobs get done in a week, for the timeline. 0: on hold. */
+  pace: number
+  /** The day you want a milestone by, as YYYY-MM-DD. */
+  targets: Partial<Record<MilestoneId, string>>
+  /** Marketing that comes round again every week. */
+  again: Again
   /** Similar products you want in every comparison, or in none. */
   rivals: RivalChoice[]
   personas: Persona[]
@@ -124,7 +133,7 @@ export interface Project { id: string; name: string; repos: Repo[]; config: Proj
 
 export interface Run {
   id: number; projectId: string; kind: RunKind; status: RunStatus; trigger: Trigger
-  params: { guest?: Guest; /** Visits that were started together. */ batch?: number; flow?: number; step?: string; note?: string; personaId?: string; tier?: string; findingId?: number; ballot?: number; set?: Choices; [k: string]: unknown }
+  params: { guest?: Guest; /** Visits that were started together. */ batch?: number; flow?: number; step?: string; note?: string; personaId?: string; tier?: string; findingId?: number; ballot?: number; /** The piece of marketing it is about, and what you want changed. */ piece?: number; change?: string; set?: Choices; [k: string]: unknown }
   createdAt: number; startedAt: number | null; finishedAt: number | null
   error: string | null; cost: number; output: any
   /** The agents that worked on it, in order. */
@@ -156,7 +165,12 @@ export interface Fix { result: 'opened' | 'not_there' | 'too_big' | 'unclear' | 
 export interface CloudWork { url: string | null; repo: string; github: string; at: number; state: 'working' | 'opened' | 'silent' }
 
 /** One proposal for how something could look: a drawn page, a picture somebody gave, or only words. */
-export interface Candidate { id: number; title: string; idea: string; by: string; file: string | null; at: number }
+export interface Candidate { id: number; title: string; idea: string; by: string; file: string | null; /** What `file` would look like for real. */ picture?: Picture; /** The real screen it changes. Without it the design is a new screen. */ now?: Now; at: number }
+/** What a design changes on a screenshot of the product. `sketch`: the drawn page is needed to see where new parts go. */
+export interface Now { shot: string; changes: string[]; sketch: boolean }
+/** A realistic picture of a drawn page, and where on it something leads to another screen, in parts of its width and height. */
+export interface Picture { file: string; spots: Spot[] }
+export interface Spot { to: number; says: string; x: number; y: number; w: number; h: number }
 export interface Vote { who: string; pick: number | 'neither'; why: string; at: number }
 export interface Round { pair: [number, number]; votes: Vote[]; winner: number | 'neither' | null }
 /** Proposals for one finding, compared two at a time until one is left. */
@@ -165,7 +179,7 @@ export interface Ballot {
   /** making: the next proposal is being drawn. stuck: that failed, so you decide how to go on. */
   status: 'making' | 'open' | 'stuck' | 'decided' | 'stopped'
   device: 'desktop' | 'mobile'; candidates: Candidate[]; rounds: Round[]; /** Handed in by people, still to be compared. */ queue: number[]
-  champion: number | null; limit: number; implement: boolean; note: string; error: string | null; createdAt: number; finishedAt: number | null
+  champion: number | null; limit: number; implement: boolean; note: string; error: string | null; /** Why the newest drawing has no realistic picture. */ plain?: string | null; createdAt: number; finishedAt: number | null
 }
 export interface Voter { id: string; name: string }
 /** Somewhere messages can go. The address itself is kept with the other secrets. */
@@ -206,10 +220,14 @@ export interface Finding {
   work: Work | null
   /** Something the idea does not work without. */
   core: boolean
+  /** The product offers it already, and it still has to be built. */
+  promised: boolean
   /** Set aside: until the core of an early product works, or because it does not fit the direction you chose. */
   later: boolean
   /** How it fits the direction you chose. Null without one, or when it makes no difference. */
   course: 'serves' | 'off' | null
+  /** Only where you chose them yourself. Otherwise they follow from what the finding is about and how much it matters. */
+  team?: TeamId | null; milestone?: MilestoneId | null
   /** The finding this one was merged into. Lists leave it out then. */
   into: number | null
   /** What was merged into this one. */
@@ -231,7 +249,7 @@ export interface Clue { ref: string; says: string }
 export interface Claim { about: 'who' | 'problem' | 'why'; claim: string; basis: string; holds: 'yes' | 'partly' | 'no' | 'unknown'; for: Clue[]; against: Clue[] }
 export interface View { claims: Claim[]; call: Call; headline: string; why: string; cause: string; sure: 'high' | 'medium' | 'low'; wouldChange: string[]; missing: string[]; /** What the factory corrected, because the evidence did not carry it. */ corrected: string }
 /** One way the product could go, with the screens of its main task. */
-export interface Way { id: number; title: string; idea: string; who: string; keep: string[]; change: string[]; remove: string[]; risk: string; size: 'S' | 'M' | 'L'; refs: string[]; screens: { file: string; name: string }[] }
+export interface Way { id: number; title: string; idea: string; who: string; keep: string[]; change: string[]; remove: string[]; risk: string; size: 'S' | 'M' | 'L'; refs: string[]; screens: { file: string; name: string; picture?: Picture }[] }
 /** How far a persona got. Way 0 is the product as it is today. */
 export interface Went { way: number; outcome: 'achieved' | 'partly' | 'gave up' | 'could not test'; actions: number; stuck: string; says: string }
 export interface Trial { personaId: string; who: string; on: 'today' | 'drawn'; results: Went[]; prefers: number | null; why: string; skipped?: string; runId: number }
@@ -249,7 +267,7 @@ export interface Direction {
   sources: Source[]; /** Findings that nobody had checked, so they were left out. */ unproven: number
   view: View | null; task: string; ways: Way[]; trials: Trial[]; favourite: number | null; doubt: Doubt | null
   chosen: number | null; dropped: boolean; steps: Stride[] | null; /** How many findings moved up, and how many were set aside. */ moved: { serves: number; off: number } | null
-  error: string | null; createdAt: number; finishedAt: number | null
+  error: string | null; /** Why the newest screens have no realistic picture. */ plain?: string | null; createdAt: number; finishedAt: number | null
 }
 
 export type AgentId = 'claude' | 'codex'
@@ -279,12 +297,27 @@ export interface Settings {
   /** Scheduled jobs wait while the weekly allowance of your plan is used beyond this share. */
   weeklyUsageLimit: number
   schedulerOn: boolean
+  /** The two days marketing comes round, by the clock of this computer. */
+  days: Days
+  /** Realistic pictures of drawn screens, and how finely they are made. */
+  pictures: { on: boolean; detail: 'medium' | 'high' }
   /** Who votes on designs. */
   voters: Voter[]
   connections: Connection[]
   feeds: Feed[]
   /** When to tell you something, and where: this computer or one of the connections. */
   alerts: { asking: boolean; failed: boolean; vote: boolean; to: string }
+}
+
+/** A day of the week, 0 for Sunday, and an hour. */
+export interface When { day: number; hour: number }
+export interface Days { first: When; second: When }
+export interface Again {
+  shape: 'live' | 'brand' | 'soon' | 'blind' | 'fresh' | 'none'; status: 'active' | 'queued' | 'parked' | 'excluded'
+  /** When you made it active. Days before that do not count. */
+  since: number
+  /** A round you started yourself. */
+  asked?: { round: 'first' | 'second'; at: number }
 }
 
 export interface Usage { fiveHour: number | null; sevenDay: number | null; sevenDayResetsAt: number | null; at: number }

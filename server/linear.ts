@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { LINEAR_API } from './config.ts'
 import { findings, projects } from './db.ts'
 import { dropLinear, kept, linearAuth, storeLinear } from './signin.ts'
+import { milestoneOf } from './milestones.ts'
+import { teamOf } from './teams.ts'
 import type { Finding } from './types.ts'
 
 /** Whether there is a key or a sign-in. */
@@ -40,25 +42,25 @@ const ISSUE = 'id identifier url state { name type }'
 const PRIORITY = { high: 2, medium: 3, low: 4 }
 const store = (findingId: number, i: any) => findings.setLinear(findingId, { id: i.id, identifier: i.identifier, url: i.url, state: i.state?.name, done: i.state?.type === 'completed' })
 
-export const issueBody = (f: Finding) => [f.detail, f.suggestion && `**Suggested change**\n\n${f.suggestion}`, f.pain && `**What people say about similar products** (${f.pain.people} people)\n\n${f.pain.quotes.slice(0, 3).map(q => `> ${q.text.replace(/\s+/g, ' ')}\n> [${q.from}](${q.url})`).join('\n\n')}`, f.proof?.verdict === 'confirmed' && `**How it was checked**\n\n${[f.proof.steps, f.proof.saw, f.proof.code].filter(Boolean).join('\n\n')}`, f.evidence && `**Evidence**\n\n${f.evidence}`, `_From Wurstcase: ${f.source}, effort ${f.effort}._`].filter(Boolean).join('\n\n')
+export const issueBody = (f: Finding) => [f.detail, f.suggestion && `**Suggested change**\n\n${f.suggestion}`, f.pain && `**What people say about similar products** (${f.pain.people} people)\n\n${f.pain.quotes.slice(0, 3).map(q => `> ${q.text.replace(/\s+/g, ' ')}\n> [${q.from}](${q.url})`).join('\n\n')}`, f.proof?.verdict === 'confirmed' && `**How it was checked**\n\n${[f.proof.steps, f.proof.saw, f.proof.code].filter(Boolean).join('\n\n')}`, f.evidence && `**Evidence**\n\n${f.evidence}`, `_From Wurstcase: ${f.source}, effort ${f.effort}, team ${teamOf(f).name}, milestone ${milestoneOf(f).name}._`].filter(Boolean).join('\n\n')
 
 /** Creates the issue once. The id is chosen and saved first, so a retry after a lost reply finds the same issue. */
 export async function pushFinding(id: number) {
-  const f = findings.get(id); if (!f) throw new Error('This finding no longer exists')
+  const f = await findings.get(id); if (!f) throw new Error('This finding no longer exists')
   if (f.linearIdentifier) return f
-  const p = projects.get(f.projectId)!
+  const p = (await projects.get(f.projectId))!
   if (!p.config.linearTeamId) throw new Error(`Choose a Linear team for ${p.name} first`)
   if (!await getKey()) throw new Error('Linear is not connected yet')
   const issueId = f.linearId ?? randomUUID()
-  if (!f.linearId) findings.setLinear(id, { id: issueId })
+  if (!f.linearId) await findings.setLinear(id, { id: issueId })
   else {
     const d = await gql<any>(`query($ids: [ID!]) { issues(filter: { id: { in: $ids } }) { nodes { ${ISSUE} } } }`, { ids: [issueId] })
-    if (d.issues.nodes[0]) { store(id, d.issues.nodes[0]); return findings.get(id)! }
+    if (d.issues.nodes[0]) { await store(id, d.issues.nodes[0]); return (await findings.get(id))! }
   }
   const input = { id: issueId, teamId: p.config.linearTeamId, ...(p.config.linearProjectId && { projectId: p.config.linearProjectId }), title: f.title, description: issueBody(f), priority: PRIORITY[f.severity] }
   const d = await gql<any>(`mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { ${ISSUE} } } }`, { input })
-  store(id, d.issueCreate.issue)
-  return findings.get(id)!
+  await store(id, d.issueCreate.issue)
+  return (await findings.get(id))!
 }
 
 /** Open issues of a team or a Linear project, for building what others asked for there. */
@@ -78,13 +80,13 @@ export const tie = (findingId: number, issue: { id: string }) => store(findingId
 /** Brings issue states back, so the factory shows what is done. */
 export async function syncStates() {
   if (!await getKey()) return 0
-  const linked = findings.all().filter(f => f.linearIdentifier && !f.linearDone)
+  const linked = (await findings.all()).filter(f => f.linearIdentifier && !f.linearDone)
   for (let i = 0; i < linked.length; i += 50) {
     const batch = linked.slice(i, i + 50)
     const d = await gql<any>(`query($ids: [ID!]) { issues(first: 50, includeArchived: true, filter: { id: { in: $ids } }) { nodes { ${ISSUE} } } }`, { ids: batch.map(f => f.linearId) })
     for (const issue of d.issues.nodes) {
       const f = batch.find(b => b.linearId === issue.id)
-      if (f && (f.linearState !== issue.state?.name)) store(f.id, issue)
+      if (f && (f.linearState !== issue.state?.name)) await store(f.id, issue)
     }
   }
   return linked.length

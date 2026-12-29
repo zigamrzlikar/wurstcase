@@ -25,5 +25,5 @@ export function earlyNote(p: Project, analysis: any): string {
   if (!analysis || !isEarly(analysis, p.config.phase)) return ''
   const open = ((analysis.core ?? []) as CoreFeature[]).filter(f => f.state !== 'working')
   return `This is an early version, and the founder knows that its core is unfinished.${open.length ? ` Not built, or only partly:\n${open.map(f => `- ${f.name} (${f.state === 'partial' ? 'partly built' : 'missing'})`).join('\n')}\nAnother step plans these, so do not report that one of them is missing or unfinished.` : ''}
-Report only what gets in the way of the core, tells people something untrue, or puts their data at risk. Leave out polish, small wording, growth, search visibility, tests, hosting and launch chores: they come later. Fewer findings are better here.`
+Report only what gets in the way of the core, tells people something untrue, or puts their data at risk. Something it offers that is not built yet is not untrue but planned. Leave out polish, small wording, growth, search visibility, tests, hosting and launch chores: they come later. Fewer findings are better here.`
 }

@@ -20,6 +20,14 @@ If you choose Claude Code on the web, Wurstcase hands the task to a remote sessi
 
 **Wurstcase never merges a pull request.** Read the diff and the check results before you do.
 
+## Realistic pictures
+
+Designs in votes and direction reviews are turned into realistic pictures. To make one, Wurstcase sends OpenAI a still of the drawn page and a short description. If a design in a vote changes a screen you already have, OpenAI gets a screenshot of that screen, and the drawn page only if it's needed to see where new parts go. With your own key this goes to OpenAI's image API. Without a key it goes through the Codex you're signed in to.
+
+Turn off **Make realistic pictures** in **Settings → Agents** if they shouldn't leave your computer. A screenshot can show whatever was on the page when it was taken.
+
+Your key is stored like the other tokens. The page never gets it back, and it's removed from error messages.
+
 ## What happens during a browser visit
 
 When Wurstcase starts your dev server, it makes a temporary copy so the server can write its own files without changing your checkout. The copy includes your project's `.env` files. If you enter a URL for the visit, the persona opens that site directly.
@@ -37,6 +45,14 @@ When Wurstcase checks a proposed change, it runs the project's scripts in a disp
 On Windows, Wurstcase uses Windows PowerShell and an AppContainer with no network capabilities. It copies Node and npm into the working folder. The browser reaches the app through a local relay. Wurstcase doesn't change your firewall or give the app access to other services running on your computer.
 
 Use a Node installation that includes npm and install the project's dependencies before running checks. Scripts that depend on a global tool, a separate local database or a package download may fail inside the container.
+
+## Marketing steps
+
+No marketing step has a tool that posts, sends, schedules or buys. Steps that search the web don't get your code, your marketing brief, your rules, your budget or your project names. They do get the kind of product, one sentence about what it does, and who it is for. Steps that read your code don't get the web. The fact check and the ad policy check open web pages and see the text of the piece they check. What they read online is marked as outside text in the prompts.
+
+The landing page check opens the address you entered. It follows redirects itself and refuses addresses on your own computer or network. It reads at most 2 MB of a page and waits 20 seconds.
+
+Quotes from public pages are kept with their link and without the name of the person.
 
 ## What happens to requests and notes
 

@@ -29,11 +29,11 @@ test('POSIX folders preserve case and literal backslashes', () => {
   assert.equal(short(folders[0]), '~/code')
 })
 
-test('the setup screen can associate a detected repository with its selected parent', () => {
+test('the setup screen can associate a detected repository with its selected parent', async () => {
   const root = join(tmp, 'My Projects'), child = join(root, 'team', 'web')
   mkdirSync(join(child, '.git'), { recursive: true })
   const selected = [folder(root)]
-  const repos = findRepos(selected)
+  const repos = await findRepos(selected)
   assert.equal(repos.length, 1)
   assert.equal(folderOf(repos[0].path, selected), root)
   assert.throws(() => folder(parse(root).root), /not everything/)

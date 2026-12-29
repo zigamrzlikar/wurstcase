@@ -60,7 +60,7 @@ const run: Agent['run'] = async (bin, job, { crew, maxCost, keep }) => {
       if (m.type === 'system' && m.subtype === 'permission_denied') job.onEvent('blocked', m.message ?? `${m.tool_name} was refused`)
       if (m.type === 'rate_limit_event') {
         const w = m.rate_limit_info?.unifiedWindows
-        if (w) settings.setUsage({ fiveHour: w.five_hour?.utilization ?? null, sevenDay: w.seven_day?.utilization ?? null, sevenDayResetsAt: w.seven_day?.resetsAt ?? null, at: Date.now() }, 'claude')
+        if (w) void settings.setUsage({ fiveHour: w.five_hour?.utilization ?? null, sevenDay: w.seven_day?.utilization ?? null, sevenDayResetsAt: w.seven_day?.resetsAt ?? null, at: Date.now() }, 'claude').catch(() => {})
       }
       if (m.type === 'result') { result = m; cost = m.total_cost_usd ?? 0 }
     })

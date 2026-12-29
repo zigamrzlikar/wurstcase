@@ -11,7 +11,7 @@ import { chromium } from 'playwright-core'
 import { z } from 'zod'
 import { chromiumPath } from './chromium.ts'
 
-const shots = process.env.FACTORY_SHOTS!, MAX = 14
+const shots = process.env.FACTORY_SHOTS!, MAX = Number(process.env.FACTORY_LOOKS) || 14
 /** The first is where a bare path leads. */
 const sites = (process.env.FACTORY_SITES || 'https://mobbin.com').split(' ').map(s => new URL(s)), HOSTS = sites.map(s => s.hostname.replace(/^www\./, ''))
 const allowed = (host: string) => HOSTS.some(h => host === h || host === `www.${h}`)

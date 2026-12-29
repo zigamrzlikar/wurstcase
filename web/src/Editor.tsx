@@ -2,6 +2,7 @@ import { crewFor } from '../../server/agents/crew.ts'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { addAfter, addSource as withSource, answersOf, changeStep, connect, disconnect, FACTS, feedOf, GROUPS, holdBuilding, HOLDS, IDEAS, insertInto, isLoose, JOBS, LINEAR, OWN, reaches, removeStep, sides, sourcesIn, START, WORK } from '../../server/workflow.ts'
 import { CREW, fieldsOf, type Field as Setting } from '../../server/fields.ts'
+import { BRANCHES, isMarketing, isMarketingHold, MARKETING } from '../../server/marketing.ts'
 import { isLevel, levelsOf, withLevel, withPreset, QUESTIONS, WISHES, type Half, type Preset } from '../../server/presets.ts'
 import type { Fact, Hold } from '../../server/types.ts'
 import { api, go, type Connection, type Feed, type Group, type Link, type Place, type Overview, type RunKind, type Step, type Workflow } from './api.ts'
@@ -80,14 +81,16 @@ function Picker({ open, close, add, p, late }: { open: boolean; close: () => voi
   useEffect(() => { const d = dialog.current!; if (open && !d.open) d.showModal(); if (!open && d.open) d.close() }, [open])
   const row = (key: string, icon: IconName, title: string, hint: string, s: New) => <li key={key}><button onClick={() => add(s)}><span className="glyph"><Icon name={icon} /></span><span><b>{title}</b><small>{hint}</small></span></button></li>
   const has = (k: string) => p?.workflow.steps.some(s => s.kind === k)
-  const jobs = (own: boolean) => <ul>{(Object.entries(JOBS) as [RunKind, { label: string; hint: string }][]).filter(([k]) => OWN.has(k) === own).map(([k, j]) => row(k, glyph(k), j.label, `${j.hint.replace(/\.$/, '')}${has(k) ? '. Already in this workflow' : ''}`, { type: 'job', kind: k, title: has(k) ? `${j.label} again` : j.label, ...(['fix', 'retest', 'tryout', 'expect', 'critique', 'compare'].includes(k) && { carryOn: true }) }))}</ul>
-  const work = <><h3>Work on findings</h3>{jobs(true)}</>, waits = <><h3>Wait before going on</h3><ul>{WAITS.map(x => row(x.hold, iconOf({ type: 'wait', hold: x.hold }), x.title, x.hint, { type: 'wait', hold: x.hold, title: x.title }))}</ul></>
+  const jobs = (own: boolean) => <ul>{(Object.entries(JOBS) as [RunKind, { label: string; hint: string }][]).filter(([k]) => OWN.has(k) === own && !isMarketing(k)).map(([k, j]) => row(k, glyph(k), j.label, `${j.hint.replace(/\.$/, '')}${has(k) ? '. Already in this workflow' : ''}`, { type: 'job', kind: k, title: has(k) ? `${j.label} again` : j.label, ...(['fix', 'retest', 'tryout', 'expect', 'critique', 'compare'].includes(k) && { carryOn: true }) }))}</ul>
+  const marketing = BRANCHES.map(b => <section key={b.id}><h4>{b.name}</h4><ul>{MARKETING.filter(m => m.branch === b.id).map(m => isMarketing(m.id) ? row(m.id, glyph(m.id), m.label, `${m.hint}${has(m.id) ? '. Already in this workflow' : ''}`, { type: 'job', kind: m.id, title: has(m.id) ? `${m.label} again` : m.label }) : row(m.id, iconOf({ type: 'wait', hold: m.id }), m.label, `${m.hint}. The workflow waits for you`, { type: 'wait', hold: m.id, title: HOLDS[m.id].title }))}</ul></section>)
+  const work = <><h3>Work on findings</h3>{jobs(true)}</>, waits = <><h3>Wait before going on</h3><ul>{WAITS.filter(x => !isMarketingHold(x.hold)).map(x => row(x.hold, iconOf({ type: 'wait', hold: x.hold }), x.title, x.hint, { type: 'wait', hold: x.hold, title: x.title }))}</ul></>
   return <dialog ref={dialog} className="palette picker" aria-label="Add a step" onClose={close} onClick={e => e.target === dialog.current && close()}>
-    <header className="picker-head"><h2>Add a step</h2><button className="icon-button" aria-label="Close" onClick={close}><Icon name="close" /></button></header>
+    <header className="picker-head"><h2>Add a step</h2><button className="small to-marketing" onClick={() => dialog.current!.querySelector('.picker-marketing')!.scrollIntoView({ block: 'start' })}><Icon name="marketing" size={14} />Marketing and ads</button><button className="icon-button" aria-label="Close" onClick={close}><Icon name="close" /></button></header>
     <div className="picker-body">
       <section>{late && waits}{late && work}<h3>Decisions</h3><ul>{DECISIONS.map(d => row(d.title, d.icon, d.title, d.hint, d.step))}</ul>
         {!late && waits}{!late && work}<h3>Your own step</h3><ul>{row('own', 'edit', 'Write your own', 'Tell the agent what to look at and report', { type: 'ask', title: 'My step', looks: 'code' })}{IDEAS.map(i => row(i.title, i.looks === 'web' ? 'web' : 'ask', i.title, i.looks === 'web' ? 'Web research' : 'Reads the code', { type: 'ask', ...i }))}</ul></section>
       <section><h3>Look and learn</h3>{jobs(false)}</section>
+      <section className="picker-marketing"><h3>Marketing and ads</h3><div>{marketing}</div></section>
     </div>
   </dialog>
 }
@@ -129,7 +132,7 @@ export function StepEditor({ p, step: s, bench }: { p: Overview; step: Step; ben
     </>}
     {s.type === 'job' && !['index', 'notify', 'intake'].includes(s.kind!) && !(s.kind === 'pick' && s.set?.by !== 'claude') && <Field long label="Ask for something in particular" hint="Added to what this job already does. Leave it empty for the usual." value={s.note ?? ''} save={v => change({ note: v })} adds={wishes} />}
     {s.kind === 'persona' && p.config.personas.length > 0 && <fieldset className="who"><legend>Who goes</legend>{p.config.personas.map(x => { const all = !s.personas?.length, on = all || s.personas!.includes(x.id); return <label key={x.id} className="check"><input type="checkbox" checked={on} onChange={() => { const now = all ? p.config.personas.map(y => y.id) : s.personas!, next = on ? now.filter(i => i !== x.id) : [...now, x.id]; change({ personas: next.length === p.config.personas.length ? [] : next }) }} /><span>{x.name}<small>{x.role}</small></span></label> })}</fieldset>}
-    {s.type === 'wait' && <Chips label="Waits for" hint={HOLDS[s.hold!].hint} options={WAITS.map((x): [string, string] => [x.hold, x.label])} value={s.hold} save={v => { const hold = v as Hold; change({ hold, set: undefined, ...(s.title === HOLDS[s.hold!].title && { title: HOLDS[hold].title }) }) }} />}
+    {s.type === 'wait' && <Chips label="Waits for" hint={HOLDS[s.hold!].hint} options={WAITS.filter(x => isMarketingHold(x.hold) === isMarketingHold(s.hold)).map((x): [string, string] => [x.hold, x.label])} value={s.hold} save={v => { const hold = v as Hold; change({ hold, set: undefined, ...(s.title === HOLDS[s.hold!].title && { title: HOLDS[hold].title }) }) }} />}
     {s.type === 'decide' && <>
       <Chips label="Who decides" options={[['rule', 'A number'], ['claude', 'The agent'], ['me', 'Me'], ['type', 'The type of work']]} value={s.by} save={v => { const by = v as Step['by']; change(by === 'type' ? { by, groups: s.groups ?? GROUPS, answers: undefined } : by === 'rule' ? { by, rule: s.rule ?? { fact: 'readiness', op: 'atLeast', value: 70 }, answers: undefined } : { by, answers: s.answers ?? ['Yes', 'No'] }) }} />
       {s.by === 'type' && <Groups groups={s.groups ?? []} save={groups => change({ groups })} />}

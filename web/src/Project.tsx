@@ -6,7 +6,10 @@ import { REASONS } from '../../server/guests.ts'
 import { answersOf, FACTS, HOLDS, ITEMS, JOBS, lastStep, OWN, removeStep, ruleText, sides, sourcesIn } from '../../server/workflow.ts'
 import type { Hold } from '../../server/types.ts'
 import { ago, api, go, LABEL, nameOf, OUTCOME, STATUS, tierName, took, usd, useLive, type Detail, type Finding, type Linear, type Listed, type Overview, type Pain, type Persona, type Run, type RunDetail, type RunKind, type Step } from './api.ts'
-import { Answers } from './Answers.tsx'
+import { isMarketing, isMarketingHold } from '../../server/marketing.ts'
+import { Answers, Reply } from './Answers.tsx'
+import { MarketingPanel } from './Marketing.tsx'
+import { Made, RESULT } from './MarketingResults.tsx'
 import { Face, Logo } from './brand.tsx'
 import { OpenById, OpenRun } from './Crew.tsx'
 import { PresetList } from './Presets.tsx'
@@ -72,12 +75,13 @@ const REPORT: Partial<Record<RunKind, (o: any, d: Detail) => React.ReactNode>> =
   decide: o => <div className="verdict achieved"><b>{o.answer}</b><span>{o.reason}</span></div>,
 }
 const COMPLAINT: Record<string, string> = { 'handled well': 'working', 'same problem': 'stub' }
-const BASIS: Record<string, string> = { stated: 'The idea says so', started: 'Begun in the code', expected: 'People expect it from a product like this' }
+const BASIS: Record<string, string> = { stated: 'The idea says so', offered: 'The product already offers it', started: 'Begun in the code', expected: 'People expect it from a product like this' }
 function Report({ d, run, tab, how }: { d: Detail; run: Run; tab?: string; how?: string }) {
   if (!run.output) return <Empty>This job left no report.</Empty>
   if (run.kind === 'persona') return <Visit d={d} run={run} />
   if (run.kind === 'competitors') return tab === 'rivals' ? <Rivals o={run.output} d={d} how={how} /> : <Standing o={run.output} d={d} />
   if (run.kind === 'visual' || run.kind === 'ux') return tab === 'brief' ? <BriefTab b={run.output.brief} /> : run.kind === 'visual' ? <Look d={d} run={run} /> : <Experience d={d} run={run} />
+  if (isMarketing(run.kind)) return <div className="mk">{RESULT[run.kind]?.(run.output) ?? <Made o={run.output} />}</div>
   const mine = run.kind === 'ask' || run.kind === 'analyse' ? d.findings.filter(f => f.runId === run.id) : []
   return <>{REPORT[run.kind]?.(run.output, d)}{mine.length > 0 && <Section title={`Found ${mine.length} thing${mine.length === 1 ? '' : 's'}`}><FindingLines findings={mine} /></Section>}</>
 }
@@ -89,7 +93,7 @@ const found = (d: Detail, p: Pain) => {
 
 /** Whether the building steps take from a source. */
 const UseSource = ({ d, x, bench }: { d: Overview; x: Source; bench: Workbench }) => <label className="check switch use-source"><input type="checkbox" checked={x.used} onChange={e => void bench.take(x.key, e.target.checked)} /><span>Build from {x.key === 'discover' ? 'what the factory finds' : x.name}<small>{x.used ? `${x.all} open${x.asked ? `, ${x.asked} need your yes` : ''}` : 'Left out. You can still build one by hand'}</small></span></label>
-const HOLD_ORDER = Object.keys(HOLDS) as Hold[]
+const HOLD_ORDER = (Object.keys(HOLDS) as Hold[]).filter(h => !isMarketingHold(h))
 /** Where every source meets: what is ready, where it comes from, what has to happen first, and what is done with it. */
 function BacklogPanel({ d, bench }: { d: Detail; bench: Workbench }) {
   const { behind } = sides(d.workflow), steps = d.workflow.steps.filter(s => behind.has(s.id)), waits = steps.filter(s => s.type === 'wait'), b = d.backlog
@@ -278,7 +282,7 @@ function SettingsTab({ d }: { d: Detail }) {
     </Section>
     {foot}
     <Section title="Leave the factory"><p className="muted">Removes this project's jobs and findings from the factory. Your code, knowledge pages and Linear issues stay.</p>
-      <Act className="danger" run={async () => { if (confirm(`Remove ${d.name} from the factory? Its reports and findings here are deleted for good.`)) { await api('DELETE', `/projects/${d.id}`); go('/') } }}>Remove {d.name}</Act></Section>
+      <Act className="danger" run={async () => { if (confirm(`Remove ${d.name} from the factory? Its reports and findings here are deleted for good.`)) { await api('DELETE', `/projects/${d.id}`); go('/projects') } }}>Remove {d.name}</Act></Section>
   </>
 }
 function OverviewTab({ d }: { d: Detail }) {
@@ -326,6 +330,7 @@ export function Panel({ p, view, tab: asked, past, bench, wide, setWide }: { p: 
     : view === 'linear' ? <LinearPanel d={d} bench={bench} />
     : view === '+backlog' ? <BacklogPanel d={d} bench={bench} />
     : view === 'findings' ? <><UseSource d={d} x={sourcesOf(d, bench.feeds)[0]} bench={bench} /><FindingsPanel d={d} /></>
+    : step && (isMarketing(kind) || isMarketingHold(step.hold)) ? <><Now run={last} />{last?.startedAt && <OpenById key={last.id} id={last.id} />}{step.type === 'wait' && toneOf(p, step) === 'asking' && <div className="asking-box">{step.hold === 'question' ? <Reply p={p} s={step} /> : <><b>{step.hold === 'material' ? 'Goes on once you wrote a note' : 'Goes on once you answered all of these'}</b><Act className="small" run={() => api('POST', `/flows/${p.flow!.id}/answer`, { step: step.id, answer: step.hold === 'material' ? 'yes' : 'no' })}>{step.hold === 'material' ? 'Go on without' : 'Not now'}</Act></>}</div>}<MarketingPanel p={p} id={kind ?? step.hold!} /></>
     : step?.type === 'wait' ? <Waiting key={d.flow?.id} d={d} s={step} />
     : persona && tab === 'person' ? <Person d={d} persona={persona} own={!guest} />
     : rival ? d.outputs.competitors?.output && <><RivalPage o={d.outputs.competitors.output} d={d} i={rival.i} field={field!} /><a className="button compare-all" href={`#/p/${p.id}/${steps.find(s => s.kind === 'competitors')?.id ?? 'competitors'}/rivals`}>Compare all {field!.rivals.length}</a></>

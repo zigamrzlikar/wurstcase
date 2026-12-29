@@ -34,17 +34,17 @@ fakeCli('GH', `
 require('fs').appendFileSync(${JSON.stringify(calls)},JSON.stringify(process.argv.slice(2))+'\\n');console.log(process.argv[3]==='list'?'[]':'https://github.com/me/sum/pull/7')`)
 
 const p: Project = { id: 'sum', name: 'Sum', repos: [{ name: 'sum', path: mine }], paused: false, createdAt: 1, config: defaultConfig() }
-projects.insert(p)
+await projects.insert(p)
 const shows = (n: number) => `import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { sum } from './sum.js'\ntest('adds', () => assert.equal(sum(2, 2), ${n}))\n`
 const wrote = (text: string, file = 'adds.test.js') => ({ files: { [`sum/${file}`]: text }, output: { result: 'written', repository: 'sum', file, title: 'Test that it adds', why: 'It adds 2 and 2 and gets 0.' } })
 const changed = (code: string, more = {}) => ({ files: { 'sum/sum.js': `export const sum = (a, b) => ${code}\n`, ...more }, output: { result: 'changed', title: 'Add instead of subtract', summary: 'It adds now.', where: 'sum.js:1', risk: '' } })
 async function go(kind: Finding['kind'], ...steps: object[]) {
   writeFileSync(turns, JSON.stringify(steps)); writeFileSync(asked, '[]'); writeFileSync(calls, '')
-  const run = runs.insert(p.id, 'fix', 'manual', {}), [id] = findings.add(p.id, run.id, [{ source: 'x', kind, title: `Sums are wrong ${run.id}`, detail: `d${run.id}`, evidence: 'e', suggestion: 's', severity: 'low', effort: 'S' }])
+  const run = await runs.insert(p.id, 'fix', 'manual', {}), [id] = await findings.add(p.id, run.id, [{ source: 'x', kind, title: `Sums are wrong ${run.id}`, detail: `d${run.id}`, evidence: 'e', suggestion: 's', severity: 'low', effort: 'S' }])
   run.params.findingId = id
   const error = await fix({ project: p, run, signal: new AbortController().signal, log: () => {} } as never).then(() => null, e => e as Error)
   const made = readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l) as string[]).find(a => a[1] === 'create')
-  return { id, error, fix: findings.get(id)!.fix!, body: made?.[made.indexOf('--body') + 1], prompts: JSON.parse(readFileSync(asked, 'utf8')) as string[], left: JSON.parse(readFileSync(turns, 'utf8')).length }
+  return { id, error, fix: (await findings.get(id))!.fix!, body: made?.[made.indexOf('--body') + 1], prompts: JSON.parse(readFileSync(asked, 'utf8')) as string[], left: JSON.parse(readFileSync(turns, 'utf8')).length }
 }
 
 test('a bug gets a test that fails first, in a commit of its own, and the fix cannot bend it', async () => {

@@ -1,3 +1,4 @@
+import { MARKETING_KINDS, stepOf, type MarketingKind } from '../../server/marketing.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Part } from '../../server/course.ts'
 import type { Stage } from '../../server/stage.ts'
@@ -11,7 +12,7 @@ export interface Doings { runs: Listed[]; flows: Progress[] }
 export type Progress = Pick<Flow, 'id' | 'projectId' | 'status' | 'trigger' | 'state' | 'createdAt' | 'finishedAt'> & { titles: Record<string, string> }
 export interface Went { personaId: string; run: Run | null; outcome: string | null; story: string | null; shot: number | null }
 export interface Overview extends Project {
-  workflow: Workflow; why: string[] | null; suits: Suits; votes: VoteNow[]; /** The newest direction review, and why a new one may be worth it. */ course: { review: { id: number; status: Direction['status']; headline: string | null; call: Call | null } | null; hint: string | null }; flow: Progress | null; /** For each step, the agents that worked on findings this time. */ seats: Record<string, Seat[]>; build: Record<Stage, number>; /** The same for the sources the building steps take from. */ backlog: Record<Stage, number>; sources: Record<string, { all: number; asked: number }>; asks: Record<string, (Run & { gist: string | null }) | null>
+  workflow: Workflow; why: string[] | null; suits: Suits; votes: VoteNow[]; /** The newest direction review, and why a new one may be worth it. */ course: { review: { id: number; status: Direction['status']; headline: string | null; call: Call | null; at: number } | null; hint: string | null }; flow: Progress | null; /** For each step, the agents that worked on findings this time. */ seats: Record<string, Seat[]>; build: Record<Stage, number>; /** What you wanted built and failed. */ stuck: number; /** Ready on GitHub, and not opened by Wurstcase. */ pulls: number; /** The same for the sources the building steps take from. */ backlog: Record<Stage, number>; sources: Record<string, { all: number; asked: number }>; asks: Record<string, (Run & { gist: string | null }) | null>
   tiers: Tier[]; signsInAs: Record<string, string | null>
   oneLiner: string | null; stage: string | null; surface: string | null; readiness: number | null; early: boolean; core: { done: number; of: number } | null
   stages: Record<RunKind, Run | null>
@@ -27,10 +28,13 @@ export interface State { projects: Overview[]; settings: Settings; usage: Usage;
 export type { AgentId } from '../../server/types.ts'
 export type SetupInfo = import('../../server/setup.ts').Setup
 /** A vote that is going on, in short. */
-export interface VoteNow { id: number; projectId: string; step: string | null; status: Ballot['status']; title: string; voted: string[] }
-export interface VoteDetail extends Ballot { project: string; finding: Finding | undefined; drawing: { id: number; status: Run['status']; lastEvent: string | null } | null }
+export interface VoteNow { id: number; projectId: string; step: string | null; status: Ballot['status']; title: string; at: number; voted: string[] }
+export type PictureJob = { id: number; status: Run['status']; lastEvent: string | null }
+/** Who makes realistic pictures, or why nobody does. */
+export type Painting = Awaited<ReturnType<typeof import('../../server/render.ts').painting>>
+export interface VoteDetail extends Ballot { painting: PictureJob | null; project: string; finding: Finding | undefined; drawing: { id: number; status: Run['status']; lastEvent: string | null } | null }
 export interface Detail extends Overview { outputs: Partial<Record<RunKind, Run | null>>; personaOutputs: Run[]; findings: Finding[]; complaints: Pain[]; top: number[]; runs: Listed[]; askOutputs: Record<string, Run | null> }
-export interface DirectionDetail extends Direction { project: string; /** It is the direction the product has now. */ current: boolean; canSkip: boolean; job: { id: number; status: Run['status']; part: Part; lastEvent: string | null } | null }
+export interface DirectionDetail extends Direction { painting: PictureJob | null; project: string; /** It is the direction the product has now. */ current: boolean; canSkip: boolean; job: { id: number; status: Run['status']; part: Part; lastEvent: string | null } | null }
 export interface Ready { projectId: string; analysed: boolean; unproven: number; people: number; hint: string | null; has: Record<Source['kind'], number> }
 export interface Directions { reviews: (Omit<DirectionDetail, 'sources' | 'trials' | 'ways'> & { ways: Pick<Way, 'id' | 'title'>[] })[]; ready: Ready[] }
 export type RunDetail = Omit<Run, 'threads'> & { threads: Shown[]; events: RunEvent[] }
@@ -38,6 +42,8 @@ export type { OpenAt, Shown }
 /** An agent at work on one finding. */
 export interface Seat { run: number; projectId: string; kind: RunKind; step: string | null; status: Run['status']; findingId: number; title: string; agent: AgentId; model: string; effort: string; startedAt: number | null; finishedAt: number | null; createdAt: number; cost: number; says: string | null }
 export interface Building { findings: (Finding & { asks: boolean })[]; seats: Seat[] }
+export type { Idea, Next, Todo } from '../../server/next.ts'
+export type { Change } from '../../server/pulls.ts'
 export type { Github } from '../../server/signin.ts'
 export interface Linear { connected: boolean; signedIn?: boolean; /** Linear's form for an app of your own, while the factory has none. */ newApp?: string; callback?: string; user?: string; organisation?: string; error?: string; teams: { id: string; name: string; key: string; projects: { id: string; name: string }[] }[] }
 export interface Candidate { name: string; bundle: string | null; repos: { name: string; path: string }[]; lastCommit: string; hasUi: boolean; keptOut: boolean }
@@ -84,7 +90,7 @@ export function useRoute() {
   return r
 }
 
-export const LABEL: Record<RunKind, string> = { index: 'Index', analyse: 'Analyse', core: 'Missing core features', document: 'Document', plan: 'Launch plan', persona: 'Personas', competitors: 'Competitors', complaints: 'Real complaints', verify: 'Proof', visual: 'Improve visual design', ux: 'Improve UX', ask: 'Custom step', decide: 'Decision', pick: 'Pick findings', vote: 'Design for a vote', propose: 'Plan the change', fix: 'Implement', retest: 'Try the change', notify: 'Message', intake: 'Bring in requests', tryout: 'Personas try it', expect: 'Work out what is right', critique: 'Review the suggestion', compare: 'Compare before and after', direction: 'Direction review' }
+export const LABEL: Record<RunKind, string> = { index: 'Index', analyse: 'Analyse', core: 'Missing core features', document: 'Document', plan: 'Launch plan', persona: 'Personas', competitors: 'Competitors', complaints: 'Real complaints', verify: 'Proof', visual: 'Improve visual design', ux: 'Improve UX', ask: 'Custom step', decide: 'Decision', pick: 'Pick findings', vote: 'Design for a vote', propose: 'Plan the change', fix: 'Implement', retest: 'Try the change', notify: 'Message', intake: 'Bring in requests', tryout: 'Personas try it', expect: 'Work out what is right', critique: 'Review the suggestion', compare: 'Compare before and after', direction: 'Direction review', ...Object.fromEntries(MARKETING_KINDS.map(k => [k, stepOf(k)!.label])) as Record<MarketingKind, string> }
 /** The person of a visit: one of the project's own, or somebody they brought in. */
 export const whoOf = (r: Pick<Run, 'params'>, p?: Overview) => p?.config.personas.find(x => x.id === r.params.personaId) ?? r.params.guest?.who
 /** What a job is called in a list, with its person or its own title. */

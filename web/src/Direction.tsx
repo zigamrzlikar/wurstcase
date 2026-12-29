@@ -7,6 +7,7 @@ import { DiscoverTabs } from './Backlog.tsx'
 import { Logo } from './brand.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { ProjectPicker } from './ProjectPicker.tsx'
+import { Plain } from './Pictures.tsx'
 import { Act, EFFORT, Empty, Note, Points, RunLog, Toggle } from './ui.tsx'
 
 const SIZE = { desktop: [1280, 800], mobile: [390, 844] } as const
@@ -20,19 +21,22 @@ const nameOf = (d: { ways: Pick<Way, 'id' | 'title'>[] }, way: number) => way ? 
 const Ref = ({ s }: { s: Source }) => <a className="button small dr-ref" href={s.href} title={s.label}><Icon name={SIGN[s.kind][0]} size={13} /><span>{s.label}</span></a>
 const Refs = ({ refs, all }: { refs: string[]; all: Source[] }) => { const mine = refs.flatMap(r => all.find(s => s.ref === r) ?? []); return mine.length ? <span className="dr-refs">{mine.map(s => <Ref key={s.ref} s={s} />)}</span> : null }
 
-/** The screens of a direction. They work like the real thing: whatever leads on can be clicked. No script runs in them. */
+/** The screens of a direction. They work like the real thing: whatever leads on can be clicked. */
 function Screens({ d, w }: { d: DirectionDetail; w: Way }) {
   const [at, setAt] = useState<[screen: number, again: number]>([0, 0]), large = useRef<HTMLDialogElement>(null), [open, setOpen] = useState(false)
-  const show = (big?: boolean) => <Frame d={d} w={w} file={w.screens[at[0]].file} key={`${at.join()}${big}`} />
+  const show = (big?: boolean) => <Frame d={d} w={w} screen={w.screens[at[0]]} go={n => w.screens[n - 1] && setAt([n - 1, at[1] + 1])} key={`${at.join()}${big}`} />
   return <div className="dr-screens">{show()}
     <div className="dr-pages" role="group" aria-label={`Screens of ${w.title}`}>{w.screens.map((x, i) => <button key={x.file} className="small" onClick={() => setAt([i, at[1] + 1])}>{x.name}</button>)}<button className="small dr-wide" aria-label={`See ${w.title} large`} onClick={() => { setOpen(true); large.current!.showModal() }}><Icon name="wide" size={13} /></button></div>
     <dialog ref={large} className={`large ${d.device}`} aria-label={w.title} onClose={() => setOpen(false)} onClick={e => e.target === large.current && large.current!.close()}><button className="icon-button" aria-label="Close" onClick={() => large.current!.close()}><Icon name="close" /></button>{open && show(true)}</dialog>
   </div>
 }
-function Frame({ d, w, file }: { d: DirectionDetail; w: Way; file: string }) {
+/** A picture with buttons where the drawn page had links, or that page itself, in which no script runs. */
+function Frame({ d, w, screen, go }: { d: DirectionDetail; w: Way; screen: Way['screens'][number]; go: (screen: number) => void }) {
   const box = useRef<HTMLDivElement>(null), [wide, setWide] = useState(0), [width, height] = SIZE[d.device]
   useEffect(() => { const o = new ResizeObserver(([e]) => setWide(e.contentRect.width)); o.observe(box.current!); return () => o.disconnect() }, [])
-  return <div ref={box} className="dr-frame" style={{ aspectRatio: `${width} / ${height}` }}>{wide > 0 && <iframe title={`${w.title}, clickable`} src={`/api/directions/${d.id}/${w.id}/${file}`} sandbox="" loading="lazy" style={{ width, height, transform: `scale(${wide / width})` }} />}</div>
+  const at = `/api/directions/${d.id}/${w.id}/`, part = (n: number) => `${n * 100}%`, p = screen.picture
+  if (p) return <div ref={box} className="dr-frame dr-real" tabIndex={0} role="group" aria-label={`${w.title}, ${screen.name}`} style={{ aspectRatio: `${width} / ${height}` }}><div><img src={at + p.file} alt={`${w.title}, ${screen.name}`} />{p.spots.map((s, i) => <button key={i} aria-label={s.says || `Go to screen ${s.to}`} onClick={() => go(s.to)} style={{ left: part(s.x), top: part(s.y), width: part(s.w), height: part(s.h) }} />)}</div></div>
+  return <div ref={box} className="dr-frame" style={{ aspectRatio: `${width} / ${height}` }}>{wide > 0 && <iframe title={`${w.title}, clickable`} src={at + screen.file} sandbox="" loading="lazy" style={{ width, height, transform: `scale(${wide / width})` }} />}</div>
 }
 
 /** What one direction keeps, changes and removes. */
@@ -95,7 +99,7 @@ function Review({ d, reload }: { d: DirectionDetail; reload: () => void }) {
     {v && <section className="section"><h2>What the product claims</h2><ul className="dr-claims">{v.claims.map((c, i) => <li key={i}><header><small>{ABOUT[c.about]}</small><span className={`tag ${c.holds === 'yes' ? 'dr-good' : c.holds === 'no' ? 'dr-bad' : ''}`}>{HOLDS[c.holds]}</span></header><h3>{c.claim}</h3><div className="dr-sides"><Clues title="Speaks for it" list={c.for} all={d.sources} /><Clues title="Speaks against it" list={c.against} all={d.sources} /></div></li>)}</ul>
       <Toggle open={more} set={setMore}>What would change this verdict</Toggle>{more && <div className="dr-sides dr-change"><div><h4>Another verdict if</h4><Points items={v.wouldChange} /></div>{v.call !== 'unknown' && v.missing.length > 0 && <div><h4>Nobody knows yet</h4><Points items={v.missing} /></div>}</div>}</section>}
 
-    {d.ways.length > 0 && <section className="section"><h2>Other directions</h2><p className="muted dr-hint">Click through the screens as if they were real.</p><div className={`dr-ways ${d.device}`}>{d.ways.map(w => <article key={w.id} className={d.favourite === w.id || d.chosen === w.id ? 'best' : ''}>{w.screens.length ? <Screens d={d} w={w} /> : <div className="dr-frame dr-none" style={{ aspectRatio: SIZE[d.device].join(' / ') }}>Not drawn yet</div>}
+    {d.ways.length > 0 && <section className="section"><h2>Other directions</h2><p className="muted dr-hint">Click through the screens as if they were real.</p>{d.status !== 'working' && <Plain missing={d.ways.some(w => w.screens.some(x => !x.picture))} why={d.plain} job={d.painting} make={() => act('pictures')} />}<div className={`dr-ways ${d.device}`}>{d.ways.map(w => <article key={w.id} className={d.favourite === w.id || d.chosen === w.id ? 'best' : ''}>{w.screens.length ? <Screens d={d} w={w} /> : <div className="dr-frame dr-none" style={{ aspectRatio: SIZE[d.device].join(' / ') }}>Not drawn yet</div>}
         <div className="dr-way"><span className="tags">{mark(w.id)}<span className="tag">{EFFORT[w.size]}</span></span><h3>{w.title}</h3><p>{w.idea}</p><small>For {w.who.replace(/^For /i, '').replace(/^(People|Hobby|Adults|Users|Anyone|Someone|Those) /, x => x.toLowerCase())}</small>{did(w.id) && <b className="dr-did">{did(w.id)}</b>}<Lists w={w} /><Note icon="ask">{w.risk}</Note><Refs refs={w.refs} all={d.sources} />
           {d.status === 'open' && <div className="buttons"><Act className={d.favourite === w.id ? 'primary' : ''} run={pick(w.id)}>Choose this direction</Act></div>}</div></article>)}</div></section>}
     {d.status === 'open' && <section className="dr-today"><div><b>{TODAY}</b>{mark(0)}<small>{did(0) || 'Go on with it as it is'}</small></div><span className="buttons">{!d.ways.length && <Act run={() => act('anyway')}>Show other directions anyway</Act>}<Act className={d.favourite === 0 || !d.ways.length ? 'primary' : ''} run={pick(0)}>Keep it as it is</Act></span></section>}

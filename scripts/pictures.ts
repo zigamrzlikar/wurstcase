@@ -22,7 +22,7 @@ const FOUND = [['Crumbline', 2], ['Loopstitch', 4], ['Mossbook', 0]].map(([name,
 
 const strip = async (p: Page, name: string) => { await p.getByRole('button', { name: new RegExp(`^${name}`) }).or(p.getByRole('link', { name: new RegExp(`^${name}`) })).last().click(); await p.waitForTimeout(900) }
 const SCREENS: [name: string, at: string, height: number, then?: (p: Page) => Promise<unknown>][] = [
-  ['projects', '#/', 480], ['persona', '#/p/crumbline/persona-nina', 860], ['discover', '#/p/crumbline', 860], ['building', '#/p/crumbline', 640, p => strip(p, 'Build')],
+  ['projects', '#/projects', 480], ['persona', '#/p/crumbline/persona-nina', 860], ['discover', '#/p/crumbline', 860], ['building', '#/p/crumbline', 640, p => strip(p, 'Build')],
   ['backlog', '#/backlog', 720], ['build', '#/build', 720], ['rivals', '#/p/crumbline/competitors', 860], ['core', '#/p/loopstitch/core', 860],
 ]
 

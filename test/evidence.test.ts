@@ -4,13 +4,14 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Finding, Persona, Proof, Verdict } from '../server/types.ts'
+import { mapEach } from '../server/each.ts'
 
 const { findings, pains, projects, defaultConfig } = await import('../server/db.ts')
 const { activePersonas, isQuoteFrom, level, topFive } = await import('../server/evidence.ts')
 const { checkQuotes, judge } = await import('../server/stages.ts')
 const { isPublic, reviewsOf, toText } = await import('../server/complaints-mcp.ts')
 
-projects.insert({ id: 'pal', name: 'Pal', repos: [{ name: 'pal', path: join(tmp, 'projects/shop-web') }], paused: false, createdAt: 1, config: { ...defaultConfig(), evidence: true } })
+await projects.insert({ id: 'pal', name: 'Pal', repos: [{ name: 'pal', path: join(tmp, 'projects/shop-web') }], paused: false, createdAt: 1, config: { ...defaultConfig(), evidence: true } })
 const item = (title: string, more = {}) => ({ source: 'Ana', kind: 'ux', title, detail: 'd', evidence: 'e', suggestion: 's', severity: 'medium' as const, effort: 'S' as const, ...more })
 const proof = (verdict: Verdict, more = {}): Proof => ({ verdict, steps: 'did', saw: 'saw', code: '', duplicateOf: null, runId: 1, at: 1, ...more })
 const quote = (n: number) => ({ text: `They charged me again ${n}`, from: 'App Store review', url: 'https://apps.apple.com/', date: '2026-12-01', item: `r${n}` })
@@ -27,31 +28,31 @@ test('a quote counts only when its words are in the source', () => {
   assert.deepEqual(kept[0].quotes.map(q => q.item), ['r1'])
 })
 
-test('a complaint needs two people, and one person counts once', () => {
-  assert.equal(pains.add('pal', [pain('lonely', 1), pain('echo', 1, 1, 1)]).length, 0)
-  assert.equal(pains.add('pal', [pain('billing', 1, 2)])[0].people, 2)
-  assert.equal(pains.add('pal', [pain('billing', 2, 3)])[0].people, 3)
+test('a complaint needs two people, and one person counts once', async () => {
+  assert.equal((await pains.add('pal', [pain('lonely', 1), pain('echo', 1, 1, 1)])).length, 0)
+  assert.equal((await pains.add('pal', [pain('billing', 1, 2)]))[0].people, 2)
+  assert.equal((await pains.add('pal', [pain('billing', 2, 3)]))[0].people, 3)
 })
 
-test('only what was proven is ranked, by harm first, and real complaints settle close calls', () => {
-  const [a, b, c, d, e] = findings.add('pal', 1, [item('Fault', { severity: 'high' }), item('Complaint', { pain: 'billing' }), item('Taste', { severity: 'high' }), item('Wrong', { severity: 'high' }), item('Nobody checked', { severity: 'high' })])
-  findings.setProof(a, proof('confirmed')); findings.setProof(b, proof('confirmed'))
-  findings.setProof(c, proof('opinion')); findings.setProof(d, proof('not_there'))
-  findings.setWeight(a, { harm: 'money', reach: 'some' }, null); findings.setWeight(b, { harm: 'slowed', reach: 'most' }, 'billing')
-  assert.deepEqual(topFive(findings.forProject('pal')).map(f => f.id), [a, b])
-  findings.setWeight(a, { harm: 'misled', reach: 'some' }, null)
-  assert.deepEqual(topFive(findings.forProject('pal')).map(f => f.id), [b, a])
-  assert.deepEqual([a, b, c, d, e].map(id => level(findings.get(id)!)), ['fault', 'people', 'guess', 'dropped', 'unchecked'])
-  assert.deepEqual(findings.unchecked('pal').map(f => f.id), [e])
+test('only what was proven is ranked, by harm first, and real complaints settle close calls', async () => {
+  const [a, b, c, d, e] = await findings.add('pal', 1, [item('Fault', { severity: 'high' }), item('Complaint', { pain: 'billing' }), item('Taste', { severity: 'high' }), item('Wrong', { severity: 'high' }), item('Nobody checked', { severity: 'high' })])
+  await findings.setProof(a, proof('confirmed')); await findings.setProof(b, proof('confirmed'))
+  await findings.setProof(c, proof('opinion')); await findings.setProof(d, proof('not_there'))
+  await findings.setWeight(a, { harm: 'money', reach: 'some' }, null); await findings.setWeight(b, { harm: 'slowed', reach: 'most' }, 'billing')
+  assert.deepEqual(topFive(await findings.forProject('pal')).map(f => f.id), [a, b])
+  await findings.setWeight(a, { harm: 'misled', reach: 'some' }, null)
+  assert.deepEqual(topFive(await findings.forProject('pal')).map(f => f.id), [b, a])
+  assert.deepEqual(await mapEach([a, b, c, d, e], async id => level((await findings.get(id))!)), ['fault', 'people', 'guess', 'dropped', 'unchecked'])
+  assert.deepEqual((await findings.unchecked('pal')).map(f => f.id), [e])
 })
 
-test('a corrected title is still recognised, and a duplicate adds to the one it repeats', () => {
-  const [a, b] = findings.add('pal', 1, [item('Fix the export'), item('Repair exporting')])
-  findings.setProof(a, proof('confirmed'), { title: 'Say that the export was saved', suggestion: 'Show a notice' })
-  assert.equal(findings.get(a)!.suggestion, 'Show a notice')
-  assert.deepEqual(findings.add('pal', 2, [item('Say that the export was saved'), item('Fix the export')]), [])
-  findings.setProof(b, proof('duplicate', { duplicateOf: a }))
-  assert.equal(findings.get(a)!.seen, 4)
+test('a corrected title is still recognised, and a duplicate adds to the one it repeats', async () => {
+  const [a, b] = await findings.add('pal', 1, [item('Fix the export'), item('Repair exporting')])
+  await findings.setProof(a, proof('confirmed'), { title: 'Say that the export was saved', suggestion: 'Show a notice' })
+  assert.equal((await findings.get(a))!.suggestion, 'Show a notice')
+  assert.deepEqual(await findings.add('pal', 2, [item('Say that the export was saved'), item('Fix the export')]), [])
+  await findings.setProof(b, proof('duplicate', { duplicateOf: a }))
+  assert.equal((await findings.get(a))!.seen, 4)
 })
 
 test('a check without steps or a real file does not confirm anything', () => {

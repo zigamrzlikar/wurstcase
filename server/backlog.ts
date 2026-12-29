@@ -1,5 +1,5 @@
 /** One ranked list of everything that could be built: how each item is scored, and which ones are the same. Used by the server and the page. */
-import { level, reachOf, harmOf } from './evidence.ts'
+import { firstBecause, level, reachOf, harmOf } from './evidence.ts'
 import type { Finding } from './types.ts'
 
 /** One of the three things an item is judged by, with the reason in words. */
@@ -33,10 +33,10 @@ export function worth(f: Finding): Worth {
   const [points, says] = SIZES[f.effort], effort: Part = isSized(f) ? { points, most: 20, says } : { points: 10, most: 20, says: 'Size not known yet' }
   return { score: impact.points + evidence.points + effort.points, impact, evidence, effort }
 }
-/** The best thing to do next comes first. */
+/** The core, what the product already offers and the direction you chose come first, then the best thing to do next. */
 export function ranked<T extends Finding>(list: T[]): T[] {
   const w = new Map(list.map(f => [f.id, worth(f)]))
-  return [...list].sort((a, b) => { const x = w.get(a.id)!, y = w.get(b.id)!; return y.score - x.score || y.impact.points - x.impact.points || a.id - b.id })
+  return [...list].sort((a, b) => { const x = w.get(a.id)!, y = w.get(b.id)!; return Number(!!firstBecause(b)) - Number(!!firstBecause(a)) || y.score - x.score || y.impact.points - x.impact.points || a.id - b.id })
 }
 
 /** Where something came from: 'discover' for what the factory found, else the tool or 'hand'. What is in Linear counts for Linear too. */

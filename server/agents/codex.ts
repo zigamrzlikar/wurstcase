@@ -1,10 +1,10 @@
 /** Runs jobs with OpenAI's Codex, as you installed it and with the sign-in it already has. */
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { executable, locate } from '../config.ts'
+import { executable, HOME, locate } from '../config.ts'
 import { stopTool } from '../process-tree.ts'
 import { EFFORTS, type Model } from './crew.ts'
 import { AgentError, say, SECRET_FILES, type Agent, type AgentJob } from './shared.ts'
@@ -95,6 +95,43 @@ const run: Agent['run'] = async (bin, job, { crew, keep }) => {
       reject(new AgentError(failed || stderr.trim() || `Codex ended with code ${code} and no result`, 0))
     })
   })
+}
+
+/** One picture from Codex's own image tool, on your ChatGPT plan. It saves what it makes in a folder named after the conversation, and does not say so in its answer. */
+export async function codexPicture(bin: string, o: { prompt: string; images: string[]; cwd: string; signal: AbortSignal }): Promise<Buffer> {
+  if (o.signal.aborted) throw new AgentError('Cancelled', 0)
+  const dir = mkdtempSync(join(tmpdir(), 'factory-codex-')), schemaFile = join(dir, 'answer.json')
+  writeFileSync(schemaFile, JSON.stringify(strict({ type: 'object', properties: { made: { type: 'boolean' }, why: { type: 'string', description: 'Why there is no picture. Empty if there is one' } }, required: ['made', 'why'] })))
+  const [exec, ...rest] = codexArgs({ system: 'You make one picture with your image generation tool, as you are told, and nothing else. Call the tool once, with the attached images as references.', tools: [], cwd: o.cwd }, { schemaFile, effort: 'low' })
+  const args = [exec, ...o.images.flatMap(f => ['-i', f]), '-c', 'features.image_generation=true', ...rest]
+  let id = '', last = '', failed = '', stderr = '', late = false
+  try {
+    const code = await new Promise<number | null>((done, fail) => {
+      const child = spawn(...executable(bin, args), { cwd: o.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }), stop = () => stopTool(child), clock = setTimeout(() => { late = true; stop() }, 10 * 60_000)
+      const over = () => { clearTimeout(clock); o.signal.removeEventListener('abort', stop) }
+      o.signal.addEventListener('abort', stop, { once: true })
+      child.stderr.on('data', d => { stderr = (stderr + d).slice(-1000) }); child.stdin.on('error', () => {}); child.stdin.end(o.prompt)
+      createInterface({ input: child.stdout }).on('line', line => {
+        let m: any; try { m = JSON.parse(line) } catch { return }
+        if (m.type === 'thread.started') id = String(m.thread_id ?? '')
+        if (m.type === 'item.completed' && m.item?.type === 'agent_message') last = String(m.item.text ?? '')
+        if (m.type === 'turn.failed' || m.type === 'error') failed = String(m.error?.message ?? m.message ?? '') || failed
+        if (m.type === 'turn.completed') failed = ''
+      })
+      child.on('error', e => { over(); fail(new AgentError(`Could not start Codex at ${bin}: ${e.message}`, 0)) })
+      child.on('close', c => { over(); done(c) })
+    })
+    if (o.signal.aborted) throw new AgentError('Cancelled', 0)
+    const made = /^[\w-]+$/.test(id) ? join(process.env.CODEX_HOME || join(HOME, '.codex'), 'generated_images', id) : ''
+    if (made && existsSync(made)) {
+      const file = readdirSync(made).filter(f => f.endsWith('.png')).at(-1), data = file && readFileSync(join(made, file))
+      // Made for the factory alone, which keeps its own copy.
+      rmSync(made, { recursive: true, force: true })
+      if (data) return data
+    }
+    let why = ''; try { why = String(JSON.parse(last).why ?? '') } catch { /* it said nothing useful */ }
+    throw new AgentError(late ? 'Codex took longer than 10 minutes' : failed || why || (code ? stderr.trim() : '') || 'Codex made no picture', 0)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
 /** What `codex login status` says. A key in the environment is used before the subscription. */

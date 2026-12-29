@@ -36,7 +36,7 @@ export class AgentError extends Error {
 }
 
 /** What the founder asked of one step in particular, and its settings. They reach every agent that step starts. */
-export const wishes = new AsyncLocalStorage<{ note?: string; set?: Choices; kind?: RunKind; name?: string; /** Called for every agent that starts, and again once its conversation has a number. */ thread?: (t: Thread) => void }>()
+export const wishes = new AsyncLocalStorage<{ note?: string; set?: Choices; kind?: RunKind; run?: number; name?: string; /** Called for every agent that starts, and again once its conversation has a number. */ thread?: (t: Thread) => void }>()
 
 /** Environment files, keys and credentials. No agent may open these. */
 export const SECRET_FILES = ['.env', '.env.*', '*.pem', '*.key', '*.p8', '*.p12', 'credentials*.json', 'service-account*.json']

@@ -24,6 +24,14 @@ A job uses the same allowance as work you give the agent yourself. If Wurstcase 
 
 Scheduled jobs are off by default. Under **Settings → Limits**, you can turn them on and choose when to stop scheduling. The default is 70% of your weekly allowance. Wurstcase can only apply that limit when the agent reports current usage.
 
+### Realistic pictures
+
+Wurstcase shows drawn designs as realistic pictures. Claude can't make images, so OpenAI's models do.
+
+- **With your own key.** Open **Settings → Agents → Realistic pictures**, choose **Use your OpenAI key** and paste it. OpenAI bills each picture to your account and may ask you to verify your organisation first. The cost is added to the job.
+- **Without a key.** Codex makes them if you've signed in with a ChatGPT plan that includes image generation. Pictures use up your Codex limits faster than text does.
+- **With neither.** You see the page as the agent drew it. You can make the pictures later from the vote or the review.
+
 Check the terms for your [Claude Code](https://code.claude.com/docs/en/legal-and-compliance) or [Codex](https://learn.chatgpt.com/docs/auth) plan before scheduling regular runs.
 
 ## Where things are kept

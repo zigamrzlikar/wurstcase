@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import gfm from 'remark-gfm'
-import { byWorth, isProven, level, LEVEL, topFive, VERDICTS, type Level } from '../../server/evidence.ts'
+import { byWorth, firstBecause, isProven, level, LEVEL, topFive, VERDICTS, type Level } from '../../server/evidence.ts'
 import { api, STATUS, took, useLive, type Finding, type Overview, type Pain, type Run, type RunDetail } from './api.ts'
 import { Icon, type IconName } from './Icon.tsx'
 import { numbered } from './numbered.ts'
@@ -107,7 +107,9 @@ export const SHOWS: [Show, string][] = [['proven', 'Proven'], ['guess', 'Guesses
 export const showOf = (f: Finding, checks: boolean): Show => f.later ? 'later' : !checks || level(f) === 'core' || isProven(f) ? 'proven' : level(f) as Show
 const effort = { S: 0, M: 1, L: 2 }
 /** What the idea cannot do without comes first. Then proof where there is some, then harm, then how often it was met, then the smaller job. */
-export const inOrder = (a: Finding, b: Finding) => Number(b.core) - Number(a.core) || (a.proof || b.proof ? byWorth(a, b) : 0) || RANK[a.severity] - RANK[b.severity] || b.seen - a.seen || effort[a.effort] - effort[b.effort] || b.id - a.id
+/** What a finding is called in lists: what comes first says so. */
+export const tagOf = (f: Pick<Finding, 'core' | 'promised' | 'kind'>) => f.promised ? 'Already offered' : f.core ? 'Core feature' : kindLabel(f.kind)
+export const inOrder = (a: Finding, b: Finding) => Number(!!firstBecause(b)) - Number(!!firstBecause(a)) || (a.proof || b.proof ? byWorth(a, b) : 0) || RANK[a.severity] - RANK[b.severity] || b.seen - a.seen || effort[a.effort] - effort[b.effort] || b.id - a.id
 /** The five to read first in each project that checks its findings. */
 export const topIds = (all: Finding[], projects: Overview[]) => new Set(projects.filter(p => p.config.evidence).flatMap(p => topFive(all.filter(f => f.projectId === p.id)).map(f => f.id)))
 export const LevelTag = ({ f }: { f: Finding }) => { const l = level(f); return <span className={`level ${l}`}>{l === 'people' ? `Proven, and ${f.pain!.people} people complain about it elsewhere` : LEVEL[l]}</span> }
@@ -132,7 +134,7 @@ export function Evidence({ f }: { f: Finding }) {
 export function FindingLines({ findings, max = 8 }: { findings: Finding[]; max?: number }) {
   const [all, setAll] = useState(false), sorted = [...findings].sort(inOrder)
   if (!findings.length) return <p className="muted">None.</p>
-  return <><ul className="lines">{sorted.slice(0, all ? undefined : max).map(f => <li key={f.id}><a className={f.status} href={`#/findings/${f.projectId}/${f.id}`}><i className={`sev-dot ${f.severity}`} /><span><b>{f.title}</b><small>{[f.core ? 'Core feature' : kindLabel(f.kind), EFFORT[f.effort].toLowerCase(), f.status === 'accepted' ? 'kept' : f.status === 'dismissed' ? 'dismissed' : '', f.proof ? LEVEL[level(f)].toLowerCase() : ''].filter(Boolean).join(', ')}</small></span><Icon name="right" size={14} /></a></li>)}</ul>
+  return <><ul className="lines">{sorted.slice(0, all ? undefined : max).map(f => <li key={f.id}><a className={f.status} href={`#/findings/${f.projectId}/${f.id}`}><i className={`sev-dot ${f.severity}`} /><span><b>{f.title}</b><small>{[tagOf(f), EFFORT[f.effort].toLowerCase(), f.status === 'accepted' ? 'kept' : f.status === 'dismissed' ? 'dismissed' : '', f.proof ? LEVEL[level(f)].toLowerCase() : ''].filter(Boolean).join(', ')}</small></span><Icon name="right" size={14} /></a></li>)}</ul>
     {sorted.length > max && <Toggle open={all} set={setAll}>{all ? 'Show fewer' : `Show all ${sorted.length}`}</Toggle>}</>
 }
 

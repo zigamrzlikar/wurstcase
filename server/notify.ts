@@ -1,7 +1,7 @@
 /** Sends short messages: to this computer, Slack, Discord or a webhook. */
 import { randomUUID } from 'node:crypto'
 import { PORT } from './config.ts'
-import { settings } from './db.ts'
+import { afterwards, atomic, settings } from './db.ts'
 import { macNotification } from './mac-desktop.ts'
 import { MAC, notification } from './system.ts'
 import { drop, keep, QUIET, secret } from './vault.ts'
@@ -29,22 +29,22 @@ export async function addConnection(raw: { name?: unknown; type?: unknown; url?:
   if (!name) throw new Error('Give it a name')
   const c: Connection = { id: randomUUID().slice(0, 8), name, type }
   await keep(service(c.id), checkAddress(type, String(raw.url ?? '')))
-  settings.set({ connections: [...settings.get().connections, c] })
+  await atomic(async () => settings.set({ connections: [...(await settings.get()).connections, c] }))
   return c
 }
 export async function removeConnection(id: string) {
-  const s = settings.get()
+  const s = await settings.get()
   if (!s.connections.some(c => c.id === id)) return
   await drop(service(id))
-  settings.set({ connections: s.connections.filter(c => c.id !== id), ...(s.alerts.to === id && { alerts: { ...s.alerts, to: 'mac' } }) })
+  await atomic(async () => { const s = await settings.get(); await settings.set({ connections: s.connections.filter(c => c.id !== id), ...(s.alerts.to === id && { alerts: { ...s.alerts, to: 'mac' } }) }) })
 }
 
 export const linkTo = (hash: string) => `http://localhost:${PORT}/#/${hash}`
-export const placeName = (to: string) => to === 'mac' ? 'this computer' : settings.get().connections.find(c => c.id === to)?.name ?? null
+export const placeName = async (to: string) => to === 'mac' ? 'this computer' : (await settings.get()).connections.find(c => c.id === to)?.name ?? null
 
 /** Sends one message, or throws a sentence that can be shown. Error texts never contain the address. A click opens the link, or else the last one in the text. */
 export async function send(to: string, title: string, text: string, link?: string): Promise<void> {
-  const c = settings.get().connections.find(x => x.id === to)
+  const c = (await settings.get()).connections.find(x => x.id === to)
   if (to !== 'mac' && !c) throw new Error('The place this message goes to was removed. Choose another in the step.')
   if (!c) {
     if (QUIET) { sent.push({ to, title, text }); return }
@@ -62,6 +62,5 @@ export async function send(to: string, title: string, text: string, link?: strin
 
 /** Tells you something without being asked, if you want that. Never stops the work it reports on. */
 export function alert(what: 'asking' | 'failed' | 'vote', title: string, text: string) {
-  const { alerts } = settings.get()
-  if (alerts[what]) void send(alerts.to, title, text).catch(e => console.error(`Alert: ${e.message}`))
+  afterwards(() => void settings.get().then(({ alerts }) => alerts[what] ? send(alerts.to, title, text) : undefined).catch(e => console.error(`Alert: ${e.message}`)))
 }

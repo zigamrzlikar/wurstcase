@@ -1,6 +1,7 @@
 /** The settings each kind of step has. The server checks against this list and the page draws the set-up from it. */
 import { EFFORT_NAMES, EFFORTS, isModel } from './agents/crew.ts'
 import { REASONS } from './guests.ts'
+import { PROFILES } from './marketing.ts'
 import type { Choice, Choices, Step } from './types.ts'
 
 export interface Field {
@@ -40,7 +41,27 @@ const DESIGN: Field[] = [
   most(8),
 ]
 
+const RIVALS: Field[] = [{ key: 'include', label: 'Also look at', hint: 'Names or addresses. Added to the competitors you have.', type: 'text', usual: '', list: ', ' }, most(5, 'Competitors at most', 8)]
+/** Marketing. Every job here only reads and writes text for you. */
+const MARKETING: Record<string, Field[]> = {
+  'm-market': [{ key: 'documents', label: 'Write the five documents', hint: 'Brief, requirements, test plan, build plan and marketing plan. Only after a go or a narrow.', type: 'toggle', usual: true }, ...CLAUDE],
+  'm-brief': CLAUDE, 'm-answers': CLAUDE, 'm-strategy': CLAUDE, 'm-formats': CLAUDE, 'm-adverts': CLAUDE, 'm-visuals': CLAUDE, 'm-facts': CLAUDE, 'm-reading': CLAUDE, 'm-landing': CLAUDE, 'm-policy': CLAUDE, 'm-doubt': CLAUDE, 'm-voice': CLAUDE, 'm-results': CLAUDE, 'm-promote': CLAUDE, 'm-tests': CLAUDE, 'm-moments': CLAUDE, 'm-replies': CLAUDE, 'm-people': CLAUDE,
+  'm-own': [{ key: 'wish', label: 'What it should do', hint: 'In a sentence. Leave it empty to use what you wrote in the step itself.', type: 'long', usual: '' }, ...CLAUDE],
+  'm-viewers': [{ key: 'again', label: 'Replace the viewers you have', hint: 'Usually the first set stays, so that pieces can be compared over time.', type: 'toggle', usual: false }, ...CLAUDE],
+  'm-words': [{ key: 'products', label: 'Read what people say about', hint: 'Added to the products it finds.', type: 'text', usual: '', list: ', ' }, ...CLAUDE],
+  'm-platforms': [{ key: 'platforms', label: 'Platforms', type: 'many', usual: ['LinkedIn', 'TikTok', 'Instagram', 'YouTube', 'Google', 'Reddit'], options: PROFILES.map(p => [p, p]) }, ...CLAUDE],
+  'm-watch': [...RIVALS, ...CLAUDE],
+  'm-ads': [...RIVALS, { key: 'libraries', label: 'Ad libraries', hint: 'Public pages, read without signing in.', type: 'many', usual: ['Meta', 'Google', 'LinkedIn'], options: [['Meta', 'Meta'], ['Google', 'Google'], ['LinkedIn', 'LinkedIn']] }, ...CLAUDE],
+  'm-signals': [{ key: 'accounts', label: 'Accounts to follow', hint: 'One on each line, with its platform. Empty: it looks for them.', type: 'long', usual: '', list: '\n' }, most(12, 'Accounts at most', 15), ...CLAUDE],
+  'm-teardown': [most(4, 'Posts at most', 5), ...CLAUDE],
+  'm-ideas': [most(10, 'Ideas at most', 10), ...CLAUDE],
+  'm-hooks': [{ key: 'each', label: 'Hooks for each idea', type: 'number', usual: 8, min: 6, max: 9, picks: n(6, 7, 8, 9) }, ...CLAUDE],
+  'm-drafts': [most(3, 'Pieces at most', 5), ...CLAUDE],
+  'm-reuse': [most(3, 'Pieces at most', 5), ...CLAUDE],
+}
+
 export const FIELDS: Record<string, Field[]> = {
+  ...MARKETING,
   analyse: [most(10), SEARCH, ...CLAUDE],
   core: [most(8, 'Core features at most', 12), SEARCH, ...CLAUDE],
   document: [SEARCH, ...CLAUDE],
@@ -58,7 +79,7 @@ export const FIELDS: Record<string, Field[]> = {
   decide: CLAUDE,
   pick: [...FROM,
     { key: 'kinds', label: 'Kinds', type: 'many', usual: ['bug', 'ui', 'ux', 'improvement', 'gap', 'feature'], options: [['bug', 'Bugs'], ['ui', 'UI'], ['ux', 'UX'], ['improvement', 'Improvements'], ['gap', 'Gaps'], ['feature', 'Features']] },
-    LEAST, { key: 'largest', label: 'Up to this size', type: 'choice', usual: 'M', options: [['S', 'Small jobs'], ['M', 'Medium jobs'], ['L', 'Large jobs too']] },
+    LEAST, { key: 'largest', label: 'Up to this size', hint: 'Core features and what you already offer may be larger, unless you choose small jobs.', type: 'choice', usual: 'M', options: [['S', 'Small jobs'], ['M', 'Medium jobs'], ['L', 'Large jobs too']] },
     most(3, 'How many'), { key: 'by', label: 'Who picks', type: 'choice', usual: 'rule', options: [['rule', 'The top of the backlog'], ['claude', 'An agent, and says why']] }, ...CLAUDE],
   vote: [
     { key: 'designs', label: 'Designs to compare', hint: 'Two at a time. The winner meets the next.', type: 'number', usual: 4, min: 2, max: 10, picks: n(2, 3, 4, 6, 8) },
@@ -83,6 +104,7 @@ export const FIELDS: Record<string, Field[]> = {
     { key: 'to', label: 'Send to', hint: 'Add Slack, Discord or a webhook in Settings.', type: 'place', usual: 'mac' },
     { key: 'message', label: 'Message', hint: 'Put in what the factory should fill out.', type: 'long', usual: '{project}: the workflow got here.\n{picked}\n{pulls}' }],
   'wait-for': [{ key: 'hours', label: 'Pause for', type: 'number', usual: 24, min: 1, max: 720, picks: n([1, 'An hour'], [4, '4 hours'], [12, '12 hours'], [24, 'A day'], [72, '3 days'], [168, 'A week']) }],
+  'wait-question': [{ key: 'question', label: 'Question', hint: 'What you will be asked when the workflow gets here.', type: 'long', usual: 'What should the next step know?' }],
   'wait-until': [
     { key: 'hour', label: 'Go on at', hint: 'The next time this hour comes, on the clock of this computer.', type: 'number', usual: 9, min: 0, max: 23, picks: n([6, '06:00'], [9, '09:00'], [12, '12:00'], [18, '18:00'], [22, '22:00']) },
     { key: 'days', label: 'On', type: 'choice', usual: 'any', options: [['any', 'Any day'], ['week', 'Weekdays'], ['weekend', 'Weekends']] }],

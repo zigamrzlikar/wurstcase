@@ -11,7 +11,7 @@ import { Icon, type IconName } from './Icon.tsx'
 import { ProjectPicker } from './ProjectPicker.tsx'
 import { AddRequest } from './Sources.tsx'
 import { Took } from './Runs.tsx'
-import { Act, Empty, kindLabel, Note, Toggle, WEIGHT } from './ui.tsx'
+import { Act, Empty, tagOf, Note, Toggle, WEIGHT } from './ui.tsx'
 
 type Item = Building['findings'][number]
 const ORDER = Object.keys(STAGE_NAMES) as Stage[]
@@ -53,7 +53,7 @@ type Line = { key: string; at: Stage; f?: Item; seat?: Seat }
 function Row({ x, p }: { x: Line; p?: Overview }) {
   const { f, seat, at } = x, open = seat ? `#/p/${seat.projectId}/job-${seat.run}` : `#/findings/${f!.projectId}/${f!.id}`, set = (status: string) => () => api('POST', `/findings/${f!.id}`, { status }), tried = f?.fix?.retest?.verdict
   return <li className={`mk-row at-${at}`}>
-    <a className="bl-title" href={open}><b>{f?.title ?? seat!.title}</b><span>{p && <><Logo p={p} size={16} />{p.name}</>}{f && <><span className="tag">{f.core ? 'Core feature' : kindLabel(f.kind)}</span><span className="mk-weight"><i className={`sev-dot ${f.severity}`} />{WEIGHT[f.severity]}</span></>}{f?.origin && f.origin.type !== 'hand' && <span className="bl-from"><Icon name="intake" size={12} />{f.origin.name} {f.origin.key}</span>}</span>
+    <a className="bl-title" href={open}><b>{f?.title ?? seat!.title}</b><span>{p && <><Logo p={p} size={16} />{p.name}</>}{f && <><span className="tag">{tagOf(f)}</span><span className="mk-weight"><i className={`sev-dot ${f.severity}`} />{WEIGHT[f.severity]}</span></>}{f?.origin && f.origin.type !== 'hand' && <span className="bl-from"><Icon name="intake" size={12} />{f.origin.name} {f.origin.key}</span>}</span>
       {at === 'plan' && <small>{f!.work!.plan!.why}.</small>}{at === 'ready' && f!.fix?.error && <small className="error" title={f!.fix.error}>{f!.fix.error}</small>}{seat?.status === 'running' && <small>{seat.says ?? 'Starting'}</small>}</a>
     <Way at={at} say={seat?.status === 'queued' ? 'Waits for its turn' : undefined}>{(at === 'review' || at === 'merged') && <small>{ago(f!.fix!.at)}</small>}{seat?.startedAt && seat.status === 'running' && <small><Took r={seat as never} /></small>}</Way>
     <span className="bl-acts">

@@ -12,6 +12,10 @@
   "bin": {
     "wurstcase": "lib/index.js"
   },
+  "exports": {
+    "./package.json": "./package.json",
+    "./*": "./lib/*.js"
+  },
   "files": [
     "lib",
     "dist",
@@ -52,9 +56,11 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "pg": "^8.23.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5"
   }

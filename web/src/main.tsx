@@ -4,6 +4,7 @@ import '@fontsource-variable/instrument-sans'
 import '@fontsource-variable/jetbrains-mono'
 import '@xyflow/react/dist/style.css'
 import './style.css'
+import './roadmap.css'
 import { Backlog } from './Backlog.tsx'
 import { Build } from './Build.tsx'
 import { SettingsNow } from './Crew.tsx'
@@ -18,16 +19,21 @@ import { ActivityPage } from './Activity.tsx'
 import { lastStep } from '../../server/workflow.ts'
 import { useWorkbench, type Workbench } from './Editor.tsx'
 import { Findings } from './Findings.tsx'
+import { MarketingPage } from './MarketingPages.tsx'
+import { TreePage } from './Tree.tsx'
 import { Answers } from './Answers.tsx'
 import { Panel } from './Project.tsx'
 import { asksOf, noteOf, toneOf } from './steps.ts'
 import { StatusBar, Took } from './Runs.tsx'
+import { Start } from './Start.tsx'
+import { howMany } from './needs.ts'
 import { Projects } from './Projects.tsx'
 import { SettingsPage } from './Settings.tsx'
 import { SetupPage } from './SetupFlow.tsx'
 import { Act, Empty, Note, Points, Section } from './ui.tsx'
 import { Votes } from './Vote.tsx'
-import { ago, api, go, listen, nameOf, placeOf, useLive, useOnline, useRoute, whoOf, type Candidate, type Finding, type Linear, type Overview, type Project, type SetupInfo, type State } from './api.ts'
+import { isMarketing, stepOf } from '../../server/marketing.ts'
+import { ago, api, go, LABEL, listen, nameOf, placeOf, useLive, useOnline, useRoute, whoOf, type Candidate, type Finding, type Linear, type Overview, type Project, type SetupInfo, type State } from './api.ts'
 
 function Enrol({ s }: { s: State }) {
   const { data, error } = useLive<Candidate[]>('/discover')
@@ -51,9 +57,10 @@ function Enrol({ s }: { s: State }) {
   </main>
 }
 
-function Inbox({ s, project, id }: { s: State; project?: string; id?: number }) {
+function Inbox({ s, project, id, step, tree }: { s: State; project?: string; id?: number; /** A marketing step on the tree. */ step?: string; tree?: boolean }) {
   const { data } = useLive<Finding[]>('/findings')
-  return data ? <Findings findings={data} projects={s.projects} project={project} id={id} /> : <main className="page"><p className="muted">Loading…</p></main>
+  const Page = tree ? TreePage : Findings
+  return data ? <Page findings={data} projects={s.projects} project={project} id={id} step={step} /> : <main className="page"><p className="muted">Loading…</p></main>
 }
 
 const DOING = { index: 'Indexing', analyse: 'Analysing', core: 'Finding what is missing in', document: 'Documenting', plan: 'Planning', competitors: 'Researching rivals of', persona: 'Testing', complaints: 'Reading complaints for', verify: 'Checking findings of', visual: 'Reviewing the look of', ux: 'Reviewing the UX of', propose: 'Planning a change to', fix: 'Fixing', retest: 'Trying the fix for', intake: 'Bringing in requests for', tryout: 'Personas are trying', expect: 'Working out what is right in', critique: 'Reviewing a suggestion for', compare: 'Comparing versions of', ask: 'Working on', decide: 'Deciding for', pick: 'Picking findings of', vote: 'Drawing designs for', notify: 'Sending a message about', direction: 'Questioning the direction of' }
@@ -73,7 +80,7 @@ function Dock({ s, p, bench }: { s: State; p?: Overview; bench?: Workbench }) {
     {!asks.length && votes.slice(0, 1).map(({ x, v }) => <a key={v.id} className="to-vote" href={`#/vote/${v.id}`}><span className="glyph asking"><Icon name="vote" size={14} /></span><span><b>{v.status === 'stuck' ? 'A vote is stuck' : votes.length > 1 ? `${votes.length} votes wait for you` : 'Two designs to compare'}</b><small>{p ? v.title : `${x.name}: ${v.title}`}</small></span></a>)}
     {!asks.length && !votes.length && courses.slice(0, 1).map(x => <a key={x.id} className="to-vote" href={`#/direction/${x.course.review!.id}`}><span className="glyph asking"><Icon name="direction" size={14} /></span><span><b>{x.course.review!.status === 'open' ? 'Choose a direction' : 'A direction review needs you'}</b><small>{p ? x.course.review!.headline ?? 'It cannot go on by itself' : `${x.name}: ${x.course.review!.headline ?? 'it cannot go on by itself'}`}</small></span></a>)}
     {!asks.length && running.slice(0, p ? 1 : votes.length ? 2 : 3).map(r => { const x = s.projects.find(y => y.id === r.projectId), who = whoOf(r, x)
-      return x && <a key={r.id} href={`#${placeOf(r, x)}`}>{who ? <Face persona={who} state="running" /> : <Logo p={x} size={24} />}<span role="status"><b>{who && r.kind === 'persona' ? `${who.name} is using ${x.name}` : r.kind === 'ask' ? nameOf(r, x) : `${DOING[r.kind]} ${x.name}`}</b><small>{r.lastEvent?.replace(/\/\S*\/(clones|projects)\/(\S)/, '$2') ?? 'Starting'}</small></span><span className="num"><Took r={r} /></span></a> })}
+      return x && <a key={r.id} href={`#${placeOf(r, x)}`}>{who ? <Face persona={who} state="running" /> : <Logo p={x} size={24} />}<span role="status"><b>{who && r.kind === 'persona' ? `${who.name} is using ${x.name}` : r.kind === 'ask' ? nameOf(r, x) : isMarketing(r.kind) ? `${LABEL[r.kind]} for ${x.name}` : `${DOING[r.kind]} ${x.name}`}</b><small>{r.lastEvent?.replace(/\/\S*\/(clones|projects)\/(\S)/, '$2') ?? 'Starting'}</small></span><span className="num"><Took r={r} /></span></a> })}
     {waiting > 0 && <a className="waiting" href="#/activity">{waiting} waiting</a>}
     {p && !mine.length && !asks.length && !votes.length && !courses.length && !rests.length && <span className="say"><b>{stopped ? `Stopped at ${flow!.titles[stopped[0]]}` : flow ? 'Workflow finished' : 'Ready to run'}</b><small>{stopped ? stopped[1].why : flow ? ago(flow.finishedAt) : p.why ? 'Suggested for this project' : 'Your own workflow'}</small></span>}
     {p && <span className="dock-acts">{!going && <button className="small edit" onClick={() => bench!.set(true)}><Icon name="edit" />Edit</button>}
@@ -113,20 +120,21 @@ function App() {
   const [search, setSearch] = useState(false)
   useEffect(() => { const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch(v => !v) } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [])
   const tab = (href: string, label: string, on: boolean, n = 0) => <a href={href} aria-current={on ? 'page' : undefined}>{label}{n > 0 && <span>{n}</span>}</a>
-  const canvas = page === '' || page === 'p' || page === 'map'
+  const canvas = page === 'projects' || page === 'p' || page === 'map'
   return <SettingsNow value={s?.settings ?? null}>
-    <header className={`top ${canvas && page ? '' : 'solid'}`}>
-      <div className="where float">{project ? <><a className="icon-button back" href="#/" aria-label="All projects"><Icon name="right" /></a><button className="switch" onClick={() => setSearch(true)}><Logo p={project} size={24} /><b>{project.name}</b></button></> : page === 'map' ? <><a className="icon-button back" href="#/" aria-label="All projects"><Icon name="right" /></a><b className="name">Full map</b></> : <a className="brand" href="#/"><img src="/logo.png" alt="" width="34" height="22" /><b className="name">Wurstcase</b></a>}</div>
-      <nav className="float" aria-label="Main">{tab('#/', 'Projects', canvas)}{tab('#/findings', 'Discover', ['findings', 'backlog', 'votes', 'vote', 'direction'].includes(page), fresh + votes + courses)}{tab('#/build', 'Build', page === 'build', toBuild)}{tab('#/activity', 'Activity', page === 'activity', running)}{tab('#/settings', 'Settings', page === 'settings')}</nav>
+    <header className={`top ${page === 'p' || page === 'map' ? '' : 'solid'}`}>
+      <div className="where float">{project ? <><a className="icon-button back" href="#/projects" aria-label="All projects"><Icon name="right" /></a><button className="switch" onClick={() => setSearch(true)}><Logo p={project} size={24} /><b>{project.name}</b></button></> : page === 'map' ? <><a className="icon-button back" href="#/projects" aria-label="All projects"><Icon name="right" /></a><b className="name">Full map</b></> : <a className="brand" href="#/"><img src="/logo.png" alt="" width="34" height="22" /><b className="name">Wurstcase</b></a>}</div>
+      <nav className="float" aria-label="Main">{tab('#/', 'Overview', page === '', s ? howMany(s) : 0)}{tab('#/projects', 'Projects', canvas)}{tab('#/findings', 'Discover', ['findings', 'tree', 'backlog', 'votes', 'vote', 'direction', 'marketing'].includes(page), fresh + votes + courses)}{tab('#/build', 'Build', page === 'build', toBuild)}{tab('#/activity', 'Activity', page === 'activity', running)}{tab('#/settings', 'Settings', page === 'settings')}</nav>
       <div className="tools"><button className="find float" onClick={() => setSearch(true)} aria-label="Search"><Icon name="search" /><kbd>⌘K</kbd></button><a className="button primary" href="#/enrol"><Icon name="plus" />Enrol</a></div>
     </header>
-    {s && <StatusBar s={s} brief={!page} />}
+    {s && <StatusBar s={s} brief={page === 'projects'} />}
     <Palette projects={s?.projects ?? []} open={search} close={() => setSearch(false)} />
     {s && page !== 'setup' && page !== 'settings' && s.projects.length > 0 && <AskToNotify s={s.settings} />}
     {(!online || s?.hold) && <p className="notice float" role="status">{!online ? 'The factory has stopped. Start it with npm start and this page reconnects.' : <>{s!.hold}<a className="button small" href="#/settings/limits">Change the limit</a></>}</p>}
     {!s ? <main className="page">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</main>
-      : page === 'setup' || (page === '' && !s.settings.ready && !s.projects.length) ? <SetupPage s={s} /> : page === 'enrol' ? <Enrol s={s} /> : page === 'settings' ? <SettingsPage s={s} at={id} /> : page === 'findings' ? <Inbox s={s} project={id} id={Number(view) || undefined} /> : page === 'backlog' ? <Backlog s={s} project={id} /> : page === 'direction' ? <DirectionPage s={s} id={id} /> : page === 'build' ? <Build s={s} project={id} /> : page === 'activity' ? <ActivityPage s={s} /> : page === 'votes' || page === 'vote' ? <Votes s={s} id={page === 'vote' ? Number(id) || undefined : undefined} />
-      : page === 'p' ? project ? <ProjectPage key={project.id} s={s} p={project} view={view} tab={part} at={past} /> : <main className="page"><Empty><p>This project is not enrolled.</p><a className="button" href="#/">See all projects</a></Empty></main>
+      : page === 'setup' || (page === '' && !s.settings.ready && !s.projects.length) ? <SetupPage s={s} /> : page === 'enrol' ? <Enrol s={s} /> : page === 'settings' ? <SettingsPage s={s} at={id} /> : page === 'findings' ? <Inbox s={s} project={id} id={Number(view) || undefined} /> : page === 'tree' ? <Inbox s={s} project={id} id={Number(view) || undefined} step={stepOf(view)?.id} tree /> : page === 'backlog' ? <Backlog key={view} s={s} project={id} show={view} /> : page === 'direction' ? <DirectionPage s={s} id={id} /> : page === 'marketing' ? <MarketingPage s={s} project={id} tab={view} at={part} /> : page === 'build' ? <Build s={s} project={id} /> : page === 'activity' ? <ActivityPage s={s} /> : page === 'votes' || page === 'vote' ? <Votes s={s} id={page === 'vote' ? Number(id) || undefined : undefined} />
+      : page === 'p' ? project ? <ProjectPage key={project.id} s={s} p={project} view={view} tab={part} at={past} /> : <main className="page"><Empty><p>This project is not enrolled.</p><a className="button" href="#/projects">See all projects</a></Empty></main>
+      : s.projects.length && page !== 'projects' && page !== 'map' ? <Start s={s} />
       : s.projects.length ? <main className="canvas">{page === 'map' ? <div className="flow"><Flow key={s.projects.length} projects={s.projects} /></div> : <Projects s={s} />}{(page === 'map' || s.projects.some(p => asksOf(p).length > 0)) && <Dock s={s} />}</main>
       : <main className="page narrow"><Empty><h1>No projects yet</h1><p>Enrol one and the factory indexes, analyses and documents it, writes a launch plan and sends the first personas.</p><a className="button primary" href="#/enrol">Enrol a project</a></Empty></main>}
   </SettingsNow>

@@ -22,8 +22,15 @@ export const isProven = (f: Finding) => ['people', 'fault'].includes(level(f))
 const HARM = { danger: 5, money: 5, blocked: 4, misled: 3, slowed: 2, cosmetic: 1 }, REACH = { most: 2, some: 1, few: 0, staff: 0 }, SEVERITY = { high: 4, medium: 2, low: 1 }
 export const harmOf = (f: Finding) => f.proof?.harm ? HARM[f.proof.harm] : SEVERITY[f.severity]
 export const reachOf = (f: Finding) => f.proof?.reach ? REACH[f.proof.reach] : 0
+/** Why something is built before everything else, or null. A proven danger to people is the only fault that stands beside what the product still has to become. */
+export function firstBecause(f: Finding): string | null {
+  if (f.promised) return 'The product already offers it, so it is built first'
+  if (f.core) return 'The idea does not work without it, so it is built first'
+  if (f.course === 'serves') return 'It serves the direction you chose, so it is built first'
+  return f.proof?.verdict === 'confirmed' && f.proof.harm === 'danger' ? 'It puts somebody or their data in danger, so it is fixed first' : null
+}
 const score = (f: Finding) => harmOf(f) + reachOf(f) + (level(f) === 'people' ? 1 : 0)
-export const byWorth = (a: Finding, b: Finding) => Number(isProven(b)) - Number(isProven(a)) || score(b) - score(a) || harmOf(b) - harmOf(a) || SEVERITY[b.severity] - SEVERITY[a.severity] || (b.pain?.people ?? 0) - (a.pain?.people ?? 0) || a.id - b.id
+export const byWorth = (a: Finding, b: Finding) => Number(isProven(b)) - Number(isProven(a)) || Number(!!firstBecause(b)) - Number(!!firstBecause(a)) || score(b) - score(a) || harmOf(b) - harmOf(a) || SEVERITY[b.severity] - SEVERITY[a.severity] || (b.pain?.people ?? 0) - (a.pain?.people ?? 0) || a.id - b.id
 export const topFive = (all: Finding[]) => all.filter(f => f.status === 'new' && !f.later && isProven(f)).sort(byWorth).slice(0, 5)
 
 /** People built from real complaints replace the invented ones, which stay available by hand. */

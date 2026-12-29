@@ -4,10 +4,10 @@ import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:pa
 import { HOME } from './config.ts'
 import { settings } from './db.ts'
 
-export const folders = (): string[] => process.env.FACTORY_PROJECTS?.split(delimiter).filter(Boolean) ?? settings.get().folders
+export const folders = async (): Promise<string[]> => process.env.FACTORY_PROJECTS?.split(delimiter).filter(Boolean) ?? (await settings.get()).folders
 /** Empty when documents only stay in the factory. */
-export const knowledgeDir = () => process.env.FACTORY_KNOWLEDGE ?? settings.get().knowledge
-export const keptOut = (name: string) => settings.get().keepOut.some(k => name.toLowerCase().startsWith(k.toLowerCase()))
+export const knowledgeDir = async () => process.env.FACTORY_KNOWLEDGE ?? (await settings.get()).knowledge
+export const keptOut = async (name: string) => (await settings.get()).keepOut.some(k => name.toLowerCase().startsWith(k.toLowerCase()))
 
 /** Turns what you typed into a folder that exists, or says why not. */
 export function folder(raw: unknown): string {

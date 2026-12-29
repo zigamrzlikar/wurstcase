@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { basename, join, normalize } from 'node:path'
 import { folders, keptOut, knowledgeDir } from './places.ts'
 import type { Repo } from './types.ts'
+import { findEach } from './each.ts'
 
 export const git = (cwd: string, ...args: string[]): string => {
   try { return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64e6 }).trim() } catch { return '' }
@@ -18,7 +19,8 @@ export function repoKey(path: string): string {
 }
 
 /** Repositories in your project folders, up to two folders deep. A chosen folder may also be a repository itself. */
-export function findRepos(roots = folders()): Repo[] {
+export async function findRepos(among?: string[]): Promise<Repo[]> {
+  const roots = among ?? await folders()
   const found = new Map<string, Repo>()
   // Two folders on the list can hold the same project, and a link can lead to one.
   const add = (name: string, path: string) => { const key = repoKey(path); if (!found.has(key)) found.set(key, { name, path }) }
@@ -34,23 +36,24 @@ export function findRepos(roots = folders()): Repo[] {
 }
 
 /** Which knowledge bundle already describes a repository: the one with a component page of the same name. */
-export function bundleFor(repo: string, root = knowledgeDir()): string | null {
-  if (!root || keptOut(repo)) return null
-  return dirs(root).find(b => !b.startsWith('_') && !keptOut(b) && existsSync(join(root, b, 'components', `${repo}.md`))) ?? null
+export async function bundleFor(repo: string, inside?: string): Promise<string | null> {
+  const root = inside ?? await knowledgeDir()
+  if (!root || await keptOut(repo)) return null
+  return await findEach(dirs(root), async b => !b.startsWith('_') && !await keptOut(b) && existsSync(join(root, b, 'components', `${repo}.md`))) ?? null
 }
 
-const bundleTitle = (bundle: string) => {
-  try { return /^#\s+(.+)$/m.exec(readFileSync(join(knowledgeDir(), bundle, 'index.md'), 'utf8'))?.[1].trim() ?? bundle } catch { return bundle }
+const bundleTitle = async (bundle: string) => {
+  try { return /^#\s+(.+)$/m.exec(readFileSync(join(await knowledgeDir(), bundle, 'index.md'), 'utf8'))?.[1].trim() ?? bundle } catch { return bundle }
 }
 
 export interface Candidate { name: string; bundle: string | null; repos: Repo[]; lastCommit: string; hasUi: boolean; keptOut: boolean }
 
 /** Groups repositories into products using the knowledge base, so a frontend and its API are enrolled together. */
-export function discover(): Candidate[] {
+export async function discover(): Promise<Candidate[]> {
   const groups = new Map<string, Candidate>()
-  for (const repo of findRepos()) {
-    const bundle = bundleFor(repo.name)
-    const c = groups.get(bundle ?? `repo:${repo.name}`) ?? { name: bundle ? bundleTitle(bundle) : repo.name, bundle, repos: [], lastCommit: '', hasUi: false, keptOut: keptOut(repo.name) }
+  for (const repo of await findRepos()) {
+    const bundle = await bundleFor(repo.name)
+    const c = groups.get(bundle ?? `repo:${repo.name}`) ?? { name: bundle ? await bundleTitle(bundle) : repo.name, bundle, repos: [], lastCommit: '', hasUi: false, keptOut: await keptOut(repo.name) }
     c.repos.push(repo)
     const last = git(repo.path, 'log', '-1', '--format=%cs')
     if (last > c.lastCommit) c.lastCommit = last

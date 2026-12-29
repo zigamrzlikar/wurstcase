@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ago, api, useLive, type Design, type Finding, type State, type VoteDetail, type Voter } from './api.ts'
 import { DiscoverTabs } from './Backlog.tsx'
 import { Icon } from './Icon.tsx'
+import { Plain } from './Pictures.tsx'
 import { Act, Empty, Note, RunLog, shotOf } from './ui.tsx'
 
 const STATE = { making: 'Drawing', open: 'Waits for votes', stuck: 'Stuck', decided: 'Decided', stopped: 'Stopped' }
@@ -13,6 +14,7 @@ function Still({ v, c }: { v: VoteDetail; c: Design }) {
   useEffect(() => { const o = new ResizeObserver(([e]) => setW(e.contentRect.width)); o.observe(box.current!); return () => o.disconnect() }, [])
   const src = `/api/votes/${v.id}/${c.file}`
   if (!c.file) return <span ref={box} className="still words"><q>{c.idea}</q></span>
+  if (c.picture) return <span ref={box} className="still"><img src={`/api/votes/${v.id}/${c.picture.file}`} alt={c.title} /></span>
   if (!c.file.endsWith('.html')) return <span ref={box} className="still"><img src={src} alt={c.title} /></span>
   return <span ref={box} className={`still ${v.device}`} style={{ aspectRatio: `${width} / ${height}` }}>{w > 0 && <iframe title={c.title} src={src} sandbox="" tabIndex={-1} loading="lazy" style={{ width, height, transform: `scale(${w / width})` }} />}</span>
 }
@@ -64,6 +66,7 @@ function VotePage({ v, voters, reload }: { v: VoteDetail; voters: Voter[]; reloa
     <div className="vote-bar"><p>{round ? <><b>Round {v.rounds.length}.</b> {v.candidates.length - v.queue.length} of {Math.max(v.limit, v.candidates.length)} designs so far. The winner meets the next one.</> : won ? <><b>{won.title}</b> won after {over.length} {over.length === 1 ? 'round' : 'rounds'}.</> : v.status === 'making' ? <><b>{v.candidates.length ? 'Drawing the next design.' : 'Drawing two designs.'}</b> You are told when they are ready.</> : v.status === 'stuck' ? <b>The next design was not finished.</b> : <b>This vote was stopped.</b>}</p>
       {voters.length > 1 && !won && v.status !== 'stopped' && <label className="as">Voting as <select value={who} onChange={e => { setMe(e.target.value); localStorage.setItem(NAME, e.target.value) }}>{voters.map(x => <option key={x.id} value={x.id}>{x.name}{round?.votes.some(y => y.who === x.id) ? ', voted' : ''}</option>)}</select></label>}</div>
 
+    {v.status !== 'making' && <Plain missing={v.candidates.some(c => c.file?.endsWith('.html') && !c.picture)} why={v.plain} job={v.painting} make={() => act('pictures')} />}
     {round && <>
       <div className={`duel ${v.device}`}>{round.pair.map((id, i) => <Proposal key={id} v={v} c={of(id)} tag={`${'AB'[i]}${over.length && over.at(-1)!.winner === id ? ', won the last round' : ''}`}>
         <div className="buttons"><Act className="small" run={async () => { if (confirm(`End the vote now with “${of(id).title}”?`)) await act('take', { pick: id }) }}>Use this one, stop comparing</Act></div></Proposal>)}</div>
